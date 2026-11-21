@@ -1,0 +1,6 @@
+# SearXNG configuration for the n8n AI assistant. n8n's web search needs the JSON API.
+use_default_settings: true
+search:
+  formats:
+    - html
+    - json
