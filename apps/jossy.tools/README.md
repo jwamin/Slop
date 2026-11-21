@@ -4,7 +4,7 @@ Small, playful AI helpers for the bits of life that are harder than they should 
 
 Your guide is **Tinker**, a scruffy raccoon with a tool belt far too big for them, who rummages through the mess and finds the useful bits.
 
-> **Status:** planning. The spec is written; there's no code yet. See [Roadmap](#roadmap).
+> **Status:** M0 skeleton. The app shell, settings, storage and API key storage are in; the AI tools aren't yet. See [Roadmap](#roadmap).
 
 ## Tools
 
@@ -37,7 +37,7 @@ There's also a **calm mode** for days when the jokes and confetti are too much.
 
 ## Getting started
 
-Coming at milestone M0. The plan is to clone the repo, open `JossyTools.xcodeproj`, choose your team under *Signing & Capabilities*, and run.
+Clone the repo, open `jossy.tools.xcodeproj`, choose your team and an iCloud container under *Signing & Capabilities*, and run.
 
 ## Roadmap
 

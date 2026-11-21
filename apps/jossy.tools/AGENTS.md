@@ -11,24 +11,25 @@ Instructions for coding agents (Claude Code and others) working in this repo. Re
 | Topic | Decision |
 |---|---|
 | Audience | Personal tool for one user. No accounts, backend, analytics or App Store work |
-| Platforms | iOS, iPadOS and macOS **26+**, one SwiftUI multiplatform target |
+| Platforms | iOS, iPadOS and macOS **26+**, one SwiftUI multiplatform target. visionOS dropped for now (2026-11-21) |
 | AI | **Hybrid**: Apple Foundation Models on-device by default, Claude API for harder jobs, routed by `EngineRouter` (SPEC §6.2) |
 | Claude access | Direct HTTPS calls from the app with a user-supplied API key stored in the Keychain. A Claude Pro subscription can't be used for this |
 | Claude model | Configurable. Default `claude-opus-5-5`; `claude-haiku-5-5` offered as the cheaper choice. Never hard-code a dated model ID |
-| Persistence | SwiftData + CloudKit private database |
+| Persistence | **Core Data** with `NSPersistentCloudKitContainer` (CloudKit private database). Replaces SwiftData (2026-11-21) |
 | MVP tools | Breakdown, Tone Rewriter, Tone Reader |
 | Phase 2 tools | Brain Dump → Tasks, Time Estimate, Explainer |
 | Tone | Playful and quirky, with a **calm mode** that turns it all off |
 
 ## Current status
 
-- 2026-11-21: Spec written (`docs/SPEC.md`). **No code yet.**
-- **Next milestone: M0, the skeleton** (SPEC §12). Then M1, the AI engine.
+- 2026-11-21: Spec written (`docs/SPEC.md`).
+- 2026-11-21: M0 skeleton in place: builds for iOS and macOS, unit tests pass on macOS. The iCloud container isn't chosen yet (see SPEC §13), so sync is untested.
+- **Next milestone: M1, the AI engine** (SPEC §12).
 - Keep the table below updated as milestones complete.
 
 | Milestone | Status |
 |---|---|
-| M0 Skeleton | not started |
+| M0 Skeleton | code done; CloudKit container + on-device sync check outstanding |
 | M1 AI engine | not started |
 | M2 Breakdown | not started |
 | M3 Tone tools | not started |
@@ -41,7 +42,8 @@ Instructions for coding agents (Claude Code and others) working in this repo. Re
 
 - The owner sometimes works from **Fedora Linux**, where Xcode isn't available. There you can write and edit Swift, but you **can't build, run or test**. Say clearly that code is unverified, and leave the build to a Mac session.
 - On a Mac, build with `xcodebuild` (or Xcode) and run the unit tests before calling a milestone done.
-- Create the Xcode project on a Mac. Don't hand-write `.pbxproj` files.
+- Create the Xcode project on a Mac. Don't hand-write `.pbxproj` files. The project uses folder-synchronised groups, so new files under `jossy.tools/` are picked up automatically.
+- Xcode on the owner's Mac isn't the selected developer dir; prefix commands with `DEVELOPER_DIR=/Applications/Xcode27.1.app/Contents/Developer`. Run unit tests on `platform=macOS`.
 
 ## Architecture rules
 
@@ -57,13 +59,15 @@ Instructions for coding agents (Claude Code and others) working in this repo. Re
   - Retry 429 and 5xx at most twice with backoff.
   - Before changing any request shape, check the current Claude API docs (the `claude-api` skill in Claude Code).
 - On-device: check `SystemLanguageModel.default.availability` and degrade gracefully. Keep prompts short.
-- SwiftData models must stay CloudKit-compatible: every property optional or with a default, no `@Attribute(.unique)`, relationships optional.
-- The API key exists only in the Keychain. Never log it, persist it in SwiftData, or include it in fixtures or tests.
+- Core Data model (`Core/Data/jossy_tools.xcdatamodeld`) must stay CloudKit-compatible: every attribute optional or with a default, no unique constraints, every relationship optional with an inverse, no ordered relationships. `DataModelTests.modelIsCloudKitCompatible` enforces this.
+- Entity classes are hand-written in `Core/Data/Entities.swift` (codegen Manual/None) and marked `nonisolated`. Containers share `PersistenceController.model`; never load the model twice.
+- Model changes after first sync need a new model version (lightweight migration) and a CloudKit schema push.
+- The API key exists only in the Keychain. Never log it, persist it in Core Data, or include it in fixtures or tests.
 
 ## Code style
 
 - Swift 6 with strict concurrency, `async/await`, and `@Observable` view models.
-- Small views; previews for every view, using in-memory SwiftData and a `MockEngine`.
+- Small views; previews for every view, using `PersistenceController.preview` (in-memory, CloudKit off) and, from M1, a `MockEngine`.
 - No third-party dependencies without asking the owner.
 - Accessibility is part of "done": Dynamic Type, VoiceOver labels, Reduce Motion respected, contrast checked.
 - Tinker's copy (loading lines, errors, celebrations) lives in `Core/Design/`, never scattered through views. Calm mode must have a plain alternative for each string.

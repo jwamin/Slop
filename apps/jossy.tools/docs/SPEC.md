@@ -1,6 +1,6 @@
 # jossy.tools — Product & Technical Spec
 
-*Version 0.1 · 2026-11-21 · personal project*
+*Version 0.2 · 2026-11-21 · personal project*
 
 A pocket toolkit of small, playful AI helpers for executive function and communication: breaking tasks down, reading and rewriting tone, untangling brain dumps.
 
@@ -28,7 +28,7 @@ A pocket toolkit of small, playful AI helpers for executive function and communi
 |---|---|
 | OS minimum | iOS 26, iPadOS 26, macOS 26 |
 | UI | SwiftUI (`NavigationSplitView` on iPad and Mac, stacks on iPhone) |
-| Persistence | SwiftData, synced through CloudKit (private database) |
+| Persistence | Core Data with `NSPersistentCloudKitContainer`, synced through CloudKit (private database) |
 | On-device AI | Apple Foundation Models framework (`LanguageModelSession`, `@Generable`) |
 | Cloud AI | Claude API over HTTPS using `URLSession` (no official Swift SDK) |
 | Secrets | Claude API key in Keychain, synced with iCloud Keychain |
@@ -193,45 +193,23 @@ If one engine fails, try the other once and show a small badge saying which engi
 
 ---
 
-## 7. Data model (SwiftData)
+## 7. Data model (Core Data)
 
-CloudKit rules apply: every property is optional or has a default, there are no unique constraints, and relationships are optional.
+Defined in `Core/Data/jossy_tools.xcdatamodeld` with hand-written `NSManagedObject` subclasses in `Core/Data/Entities.swift`. CloudKit rules apply: every attribute is optional or has a default, there are no unique constraints, relationships are optional with inverses, and none are ordered. `id` and the dates are set in `awakeFromInsert`. The sketch below shows the shape; the model file is the source of truth.
 
-```swift
-@Model final class TaskList {
-    var id: UUID = UUID()
-    var title: String = ""
-    var createdAt: Date = Date.now
-    var updatedAt: Date = Date.now
-    var spiceLevel: Int = 3
-    var isArchived: Bool = false
-    @Relationship(deleteRule: .cascade, inverse: \TaskItem.list)
-    var items: [TaskItem]? = []
-}
+```
+TaskList      id UUID?, title String = "", createdAt Date?, updatedAt Date?,
+              spiceLevel Int16 = 3, isArchived Bool = false
+              items ->> TaskItem (cascade, inverse: list)
 
-@Model final class TaskItem {
-    var id: UUID = UUID()
-    var text: String = ""
-    var order: Double = 0          // fractional ordering for cheap reordering
-    var isDone: Bool = false
-    var doneAt: Date?
-    var estimateMinLow: Int?
-    var estimateMinHigh: Int?
-    var list: TaskList?
-    var parent: TaskItem?
-    @Relationship(deleteRule: .cascade, inverse: \TaskItem.parent)
-    var children: [TaskItem]? = []
-}
+TaskItem      id UUID?, text String = "", order Double = 0 (fractional ordering),
+              isDone Bool = false, doneAt Date?, estimateMinLow Int32?, estimateMinHigh Int32?
+              list -> TaskList (nullify), parent -> TaskItem (nullify),
+              children ->> TaskItem (cascade, inverse: parent)
 
-@Model final class HistoryEntry {
-    var id: UUID = UUID()
-    var tool: String = ""          // ToolKind raw value
-    var input: String = ""
-    var outputJSON: Data?          // the encoded structured output
-    var engine: String = ""        // "onDevice" | "claude"
-    var createdAt: Date = Date.now
-    var isPinned: Bool = false
-}
+HistoryEntry  id UUID?, tool String = "" (ToolKind raw value), input String = "",
+              outputJSON Binary? (encoded structured output), engine String = "" ("onDevice" | "claude"),
+              createdAt Date?, isPinned Bool = false
 ```
 
 - Settings live in `UserDefaults`, synced with `NSUbiquitousKeyValueStore`.
@@ -276,7 +254,7 @@ CloudKit rules apply: every property is optional or has a default, there are no 
 - On-device runs never leave the device.
 - Claude runs send only the tool's input to Anthropic's API.
 - Each result shows which engine produced it.
-- The API key never appears in logs, crash reports or SwiftData.
+- The API key never appears in logs, crash reports or Core Data.
 - Consider an "always on-device" lock for the Tone Reader, for sensitive messages.
 
 ---
@@ -285,7 +263,7 @@ CloudKit rules apply: every property is optional or has a default, there are no 
 
 ```
 jossy.tools/
-├── JossyTools.xcodeproj
+├── jossy.tools.xcodeproj    # app sources live in jossy.tools/ (folder-synchronised)
 ├── App/                    # App entry, root navigation, settings
 ├── Features/
 │   ├── Breakdown/
@@ -297,7 +275,7 @@ jossy.tools/
 ├── Core/
 │   ├── AI/                 # AIEngine, EngineRouter, OnDeviceEngine, ClaudeEngine, schemas
 │   ├── Prompts/            # <tool>.md prompt resources
-│   ├── Data/               # SwiftData models, migrations
+│   ├── Data/               # Core Data model, entity classes, PersistenceController
 │   └── Design/             # colours, typography, Tinker assets, loading lines
 ├── Extensions/
 │   ├── ShareExtension/
@@ -316,7 +294,7 @@ jossy.tools/
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | Skeleton | App runs on iPhone and Mac with home grid, settings, SwiftData + CloudKit and Keychain key storage |
+| M0 | Skeleton | App runs on iPhone and Mac with home grid, settings, Core Data + CloudKit and Keychain key storage |
 | M1 | AI engine | Router plus both engines working, with a Prompt Lab comparing them on the same input |
 | M2 | Breakdown | Generate, nested breakdown, tick, reorder, edit and save lists; synced across devices |
 | M3 | Tone tools | Rewriter and Reader complete, with History |
