@@ -1,0 +1,8 @@
+# voice assistant, AirPlay/HomeKit, DLNA (owner doesn't use them)
+com.sony.dtv.voicesearch
+com.sony.dtv.assistantadapter
+com.sony.dtv.airplayapp
+com.sony.dtv.homekit
+com.sonyericsson.dlna
+com.sony.huey.dlna.module
+com.sony.huey.dlna.renderersettings

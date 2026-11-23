@@ -1,0 +1,23 @@
+{
+  "created": "2026-11-23T07:30:13-0500",
+  "home": "com.gathin.tvhome/.MainActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch5.txt",
+  "packages": {
+    "com.gathin.tvhome": "enabled",
+    "com.google.android.apps.tv.launcherx": "disabled",
+    "com.sony.dtv.airplayapp": "enabled",
+    "com.sony.dtv.assistantadapter": "enabled",
+    "com.sony.dtv.homekit": "enabled",
+    "com.sony.dtv.voicesearch": "enabled",
+    "com.sony.huey.dlna.module": "enabled",
+    "com.sony.huey.dlna.renderersettings": "enabled",
+    "com.sonyericsson.dlna": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}

@@ -1,0 +1,20 @@
+{
+  "created": "2026-11-23T07:30:07-0500",
+  "home": "com.gathin.tvhome/.MainActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch4.txt",
+  "packages": {
+    "com.gathin.tvhome": "enabled",
+    "com.google.android.apps.tv.launcherx": "disabled",
+    "com.sony.dtv.distancealert": "enabled",
+    "com.sony.dtv.gestureapp": "enabled",
+    "com.sony.dtv.sensingcamera.fwupdate": "enabled",
+    "com.sony.dtv.sensingcamera.settings": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}

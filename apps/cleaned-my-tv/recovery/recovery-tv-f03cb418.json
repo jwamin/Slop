@@ -1,0 +1,22 @@
+{
+  "created": "2026-11-23T07:22:07-0500",
+  "home": "com.google.android.apps.tv.launcherx/.home.VanillaModeHomeActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch1.txt",
+  "packages": {
+    "com.google.android.apps.tv.launcherx": "enabled",
+    "com.google.android.feedback": "enabled",
+    "com.qterics.da.product": "enabled",
+    "com.sony.dtv.da.service": "enabled",
+    "com.sony.dtv.sonybugreportsys": "enabled",
+    "com.sonyericsson.idd.agent": "enabled",
+    "tv.samba.ssm": "enabled",
+    "tv.samba.ssm.ui": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}
