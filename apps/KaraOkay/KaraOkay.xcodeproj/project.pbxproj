@@ -1,0 +1,780 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08A8ECA530CADEE000884E16 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 08A8ECA430CADEE000884E16 /* WidgetKit.framework */; };
+		08A8ECA730CADEE000884E16 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 08A8ECA630CADEE000884E16 /* SwiftUI.framework */; };
+		08A8ECB230CADEE200884E16 /* KaraOkayLiveExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 08A8ECA230CADEE000884E16 /* KaraOkayLiveExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		08A8EC8430CADE2A00884E16 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 08A8EC6E30CADE2800884E16 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 08A8EC7530CADE2800884E16;
+			remoteInfo = KaraOkay;
+		};
+		08A8EC8E30CADE2A00884E16 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 08A8EC6E30CADE2800884E16 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 08A8EC7530CADE2800884E16;
+			remoteInfo = KaraOkay;
+		};
+		08A8ECB030CADEE200884E16 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 08A8EC6E30CADE2800884E16 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 08A8ECA130CADEE000884E16;
+			remoteInfo = KaraOkayLiveExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		08A8ECB730CADEE200884E16 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				08A8ECB230CADEE200884E16 /* KaraOkayLiveExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		08A8EC7630CADE2800884E16 /* KaraOkay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KaraOkay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		08A8EC8330CADE2A00884E16 /* KaraOkayTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KaraOkayTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		08A8EC8D30CADE2A00884E16 /* KaraOkayUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KaraOkayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		08A8ECA230CADEE000884E16 /* KaraOkayLiveExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KaraOkayLiveExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		08A8ECA430CADEE000884E16 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = /System/Library/Frameworks/WidgetKit.framework; sourceTree = "<absolute>"; };
+		08A8ECA630CADEE000884E16 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = /System/Library/Frameworks/SwiftUI.framework; sourceTree = "<absolute>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0889712A30CADFF6004482FC /* Exceptions for "KaraOkay" folder in "KaraOkayLiveExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				MonitorAttributes.swift,
+			);
+			target = 08A8ECA130CADEE000884E16 /* KaraOkayLiveExtension */;
+		};
+		08A8ECB330CADEE200884E16 /* Exceptions for "KaraOkayLive" folder in "KaraOkayLiveExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 08A8ECA130CADEE000884E16 /* KaraOkayLiveExtension */;
+		};
+		08A8ECC130CADF3100884E16 /* Exceptions for "KaraOkay" folder in "KaraOkay" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 08A8EC7530CADE2800884E16 /* KaraOkay */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		08A8EC7830CADE2800884E16 /* KaraOkay */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				08A8ECC130CADF3100884E16 /* Exceptions for "KaraOkay" folder in "KaraOkay" target */,
+				0889712A30CADFF6004482FC /* Exceptions for "KaraOkay" folder in "KaraOkayLiveExtension" target */,
+			);
+			path = KaraOkay;
+			sourceTree = "<group>";
+		};
+		08A8EC8630CADE2A00884E16 /* KaraOkayTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KaraOkayTests;
+			sourceTree = "<group>";
+		};
+		08A8EC9030CADE2A00884E16 /* KaraOkayUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KaraOkayUITests;
+			sourceTree = "<group>";
+		};
+		08A8ECA830CADEE000884E16 /* KaraOkayLive */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				08A8ECB330CADEE200884E16 /* Exceptions for "KaraOkayLive" folder in "KaraOkayLiveExtension" target */,
+			);
+			path = KaraOkayLive;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		08A8EC7330CADE2800884E16 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		08A8EC8030CADE2A00884E16 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		08A8EC8A30CADE2A00884E16 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		08A8EC9F30CADEE000884E16 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				08A8ECA730CADEE000884E16 /* SwiftUI.framework in Frameworks */,
+				08A8ECA530CADEE000884E16 /* WidgetKit.framework in Frameworks */,
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		08A8EC6D30CADE2800884E16 = {
+			isa = PBXGroup;
+			children = (
+				08A8EC7830CADE2800884E16 /* KaraOkay */,
+				08A8EC8630CADE2A00884E16 /* KaraOkayTests */,
+				08A8EC9030CADE2A00884E16 /* KaraOkayUITests */,
+				08A8ECA830CADEE000884E16 /* KaraOkayLive */,
+				08A8ECA330CADEE000884E16 /* Frameworks */,
+				08A8EC7730CADE2800884E16 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		08A8EC7730CADE2800884E16 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				08A8EC7630CADE2800884E16 /* KaraOkay.app */,
+				08A8EC8330CADE2A00884E16 /* KaraOkayTests.xctest */,
+				08A8EC8D30CADE2A00884E16 /* KaraOkayUITests.xctest */,
+				08A8ECA230CADEE000884E16 /* KaraOkayLiveExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		08A8ECA330CADEE000884E16 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				08A8ECA430CADEE000884E16 /* WidgetKit.framework */,
+				08A8ECA630CADEE000884E16 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		08A8EC7530CADE2800884E16 /* KaraOkay */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 08A8EC9530CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkay" */;
+			buildPhases = (
+				08A8EC7230CADE2800884E16 /* Sources */,
+				08A8EC7330CADE2800884E16 /* Frameworks */,
+				08A8EC7430CADE2800884E16 /* Resources */,
+				08A8ECB730CADEE200884E16 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				08A8ECB130CADEE200884E16 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				08A8EC7830CADE2800884E16 /* KaraOkay */,
+			);
+			name = KaraOkay;
+			productName = KaraOkay;
+			productReference = 08A8EC7630CADE2800884E16 /* KaraOkay.app */;
+			productType = "com.apple.product-type.application";
+		};
+		08A8EC8230CADE2A00884E16 /* KaraOkayTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 08A8EC9830CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkayTests" */;
+			buildPhases = (
+				08A8EC7F30CADE2A00884E16 /* Sources */,
+				08A8EC8030CADE2A00884E16 /* Frameworks */,
+				08A8EC8130CADE2A00884E16 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				08A8EC8530CADE2A00884E16 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				08A8EC8630CADE2A00884E16 /* KaraOkayTests */,
+			);
+			name = KaraOkayTests;
+			productName = KaraOkayTests;
+			productReference = 08A8EC8330CADE2A00884E16 /* KaraOkayTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		08A8EC8C30CADE2A00884E16 /* KaraOkayUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 08A8EC9B30CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkayUITests" */;
+			buildPhases = (
+				08A8EC8930CADE2A00884E16 /* Sources */,
+				08A8EC8A30CADE2A00884E16 /* Frameworks */,
+				08A8EC8B30CADE2A00884E16 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				08A8EC8F30CADE2A00884E16 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				08A8EC9030CADE2A00884E16 /* KaraOkayUITests */,
+			);
+			name = KaraOkayUITests;
+			productName = KaraOkayUITests;
+			productReference = 08A8EC8D30CADE2A00884E16 /* KaraOkayUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		08A8ECA130CADEE000884E16 /* KaraOkayLiveExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 08A8ECB430CADEE200884E16 /* Build configuration list for PBXNativeTarget "KaraOkayLiveExtension" */;
+			buildPhases = (
+				08A8EC9E30CADEE000884E16 /* Sources */,
+				08A8EC9F30CADEE000884E16 /* Frameworks */,
+				08A8ECA030CADEE000884E16 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				08A8ECA830CADEE000884E16 /* KaraOkayLive */,
+			);
+			name = KaraOkayLiveExtension;
+			productName = KaraOkayLiveExtension;
+			productReference = 08A8ECA230CADEE000884E16 /* KaraOkayLiveExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		08A8EC6E30CADE2800884E16 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2710;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					08A8EC7530CADE2800884E16 = {
+						CreatedOnToolsVersion = 27.1;
+					};
+					08A8EC8230CADE2A00884E16 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = 08A8EC7530CADE2800884E16;
+					};
+					08A8EC8C30CADE2A00884E16 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = 08A8EC7530CADE2800884E16;
+					};
+					08A8ECA130CADEE000884E16 = {
+						CreatedOnToolsVersion = 27.1;
+					};
+				};
+			};
+			buildConfigurationList = 08A8EC7130CADE2800884E16 /* Build configuration list for PBXProject "KaraOkay" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 08A8EC6D30CADE2800884E16;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 08A8EC7730CADE2800884E16 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				08A8EC7530CADE2800884E16 /* KaraOkay */,
+				08A8EC8230CADE2A00884E16 /* KaraOkayTests */,
+				08A8EC8C30CADE2A00884E16 /* KaraOkayUITests */,
+				08A8ECA130CADEE000884E16 /* KaraOkayLiveExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		08A8EC7430CADE2800884E16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8EC8130CADE2A00884E16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8EC8B30CADE2A00884E16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8ECA030CADEE000884E16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		08A8EC7230CADE2800884E16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8EC7F30CADE2A00884E16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8EC8930CADE2A00884E16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		08A8EC9E30CADEE000884E16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		08A8EC8530CADE2A00884E16 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 08A8EC7530CADE2800884E16 /* KaraOkay */;
+			targetProxy = 08A8EC8430CADE2A00884E16 /* PBXContainerItemProxy */;
+		};
+		08A8EC8F30CADE2A00884E16 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 08A8EC7530CADE2800884E16 /* KaraOkay */;
+			targetProxy = 08A8EC8E30CADE2A00884E16 /* PBXContainerItemProxy */;
+		};
+		08A8ECB130CADEE200884E16 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 08A8ECA130CADEE000884E16 /* KaraOkayLiveExtension */;
+			targetProxy = 08A8ECB030CADEE200884E16 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		08A8EC9330CADE2A00884E16 /* Debug configuration for PBXProject "KaraOkay" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		08A8EC9430CADE2A00884E16 /* Release configuration for PBXProject "KaraOkay" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		08A8EC9630CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkay" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = KaraOkayIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KaraOkay/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = KaraOK;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Karaokay shows the track playing in Apple Music and lets you play or pause it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Karaokay monitors your microphone so you can hear and meter your voice while singing along.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		08A8EC9730CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkay" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = KaraOkayIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KaraOkay/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = KaraOK;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Karaokay shows the track playing in Apple Music and lets you play or pause it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Karaokay monitors your microphone so you can hear and meter your voice while singing along.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		08A8EC9930CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkayTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkayTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KaraOkay.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KaraOkay";
+			};
+			name = Debug;
+		};
+		08A8EC9A30CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkayTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkayTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KaraOkay.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/KaraOkay";
+			};
+			name = Release;
+		};
+		08A8EC9C30CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkayUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkayUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KaraOkay;
+			};
+			name = Debug;
+		};
+		08A8EC9D30CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkayUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkayUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KaraOkay;
+			};
+			name = Release;
+		};
+		08A8ECB530CADEE200884E16 /* Debug configuration for PBXNativeTarget "KaraOkayLiveExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KaraOkayLive/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = KaraOkayLive;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkay.KaraOkayLive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		08A8ECB630CADEE200884E16 /* Release configuration for PBXNativeTarget "KaraOkayLiveExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3C42F7N9CQ;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KaraOkayLive/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = KaraOkayLive;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jossy.KaraOkay.KaraOkayLive;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		08A8EC7130CADE2800884E16 /* Build configuration list for PBXProject "KaraOkay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08A8EC9330CADE2A00884E16 /* Debug configuration for PBXProject "KaraOkay" */,
+				08A8EC9430CADE2A00884E16 /* Release configuration for PBXProject "KaraOkay" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		08A8EC9530CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08A8EC9630CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkay" */,
+				08A8EC9730CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkay" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		08A8EC9830CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkayTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08A8EC9930CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkayTests" */,
+				08A8EC9A30CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkayTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		08A8EC9B30CADE2A00884E16 /* Build configuration list for PBXNativeTarget "KaraOkayUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08A8EC9C30CADE2A00884E16 /* Debug configuration for PBXNativeTarget "KaraOkayUITests" */,
+				08A8EC9D30CADE2A00884E16 /* Release configuration for PBXNativeTarget "KaraOkayUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		08A8ECB430CADEE200884E16 /* Build configuration list for PBXNativeTarget "KaraOkayLiveExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				08A8ECB530CADEE200884E16 /* Debug configuration for PBXNativeTarget "KaraOkayLiveExtension" */,
+				08A8ECB630CADEE200884E16 /* Release configuration for PBXNativeTarget "KaraOkayLiveExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 08A8EC6E30CADE2800884E16 /* Project object */;
+	validationLevel = 1;
+}
