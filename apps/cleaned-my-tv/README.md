@@ -67,6 +67,12 @@ Don't make this repo public or copy `backup/` anywhere public.
 - **Display override**: physical 3840x2160 @ 320 dpi, override 1920x1080, as shipped. Not a launcher bug.
 - After the first reboot Sony's BRAVIA CAM setup screen flashed for a second (fixed by batch 4).
 
+## Upstream updates
+
+- **2026-12-14**: submodule moved from `fe6cdce` to `30b33f1`. `launcher/config.patch` applied and was
+  regenerated (line offsets only) and `launcher/config.xml` refreshed. The upstream VH21 US list is unchanged.
+  Not built, and nothing on the TV changed: it still runs the launcher built from `fe6cdce`.
+
 ## Status / to do
 
 - [x] Remote remap: streaming buttons → Apple TV (2026-11-23, see above).

@@ -1,5 +1,5 @@
 diff --git a/launcher/app/src/main/res/values/config.xml b/launcher/app/src/main/res/values/config.xml
-index a32a1068..45ceb726 100644
+index 8258956b..95a47311 100644
 --- a/launcher/app/src/main/res/values/config.xml
 +++ b/launcher/app/src/main/res/values/config.xml
 @@ -19,9 +19,9 @@
@@ -29,7 +29,7 @@ index a32a1068..45ceb726 100644
  
      <!-- Open the Live TV app above the first time Home comes up after the TV is switched on, for sets that are
           mostly used for broadcast TV. Once per boot: Home after that stays Home. Can also be set with
-@@ -245,6 +244,10 @@
+@@ -253,6 +252,10 @@
           where the firmware hands KEYCODE_GUIDE (172) to the stock launcher and no app ever receives it. Leave empty
           to omit. -->
      <string-array name="app_keys" translatable="false">
