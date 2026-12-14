@@ -67,6 +67,22 @@ Don't make this repo public or copy `backup/` anywhere public.
 - **Display override**: physical 3840x2160 @ 320 dpi, override 1920x1080, as shipped. Not a launcher bug.
 - After the first reboot Sony's BRAVIA CAM setup screen flashed for a second (fixed by batch 4).
 
+## Power on to the last input (2026-12-14)
+
+The TV now comes back from standby on the last selected input. It is Sony's own **Power on behavior → Last
+input** setting; the owner confirmed it works with the stock Home disabled again. No launcher or theme change.
+
+With `com.google.android.apps.tv.launcherx` disabled that menu only shows a spinner (logcat:
+`Slice provider is unavailable : content://com.google.android.apps.tv.launcherx.sliceprovider/power_boot_resume`).
+To change the setting again, from `upstream/cleanyourtv`:
+
+```bash
+tools/venv/bin/python -I tools/tv.py 'pm enable com.google.android.apps.tv.launcherx'   # takes Home meanwhile
+# on the TV: gear button > Power on behavior
+tools/venv/bin/python -I tools/tv.py 'pm disable-user --user 0 com.google.android.apps.tv.launcherx'
+tools/venv/bin/python -I tools/tv.py 'cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity'
+```
+
 ## Upstream updates
 
 - **2026-12-14**: submodule moved from `fe6cdce` to `30b33f1`. `launcher/config.patch` applied and was
