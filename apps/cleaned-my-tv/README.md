@@ -83,6 +83,24 @@ tools/venv/bin/python -I tools/tv.py 'pm disable-user --user 0 com.google.androi
 tools/venv/bin/python -I tools/tv.py 'cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity'
 ```
 
+## Sideloaded apps (2026-12-14)
+
+The TV is not signed into Google, so these were sideloaded and **don't update themselves**.
+
+| App | Version | From |
+|---|---|---|
+| Steam Link (`com.valvesoftware.steamlink`) | latest on 2026-12-14 | Valve, the APK linked on its Steam store page |
+| VLC (`org.videolan.vlc`) | 3.7.1 armeabi-v7a | get.videolan.org, checksum matched |
+| Kodi (`org.xbmc.kodi`) | 21.3 armeabi-v7a | mirrors.kodi.tv, checksum matched |
+
+`theme/config.json` now also pins those three to the dock (`dock_apps`, `fill_dock: false`; the other apps
+stay in the grid below) and sets `gamepad_passthrough: true`, so a game controller reaches Steam Link. While a
+controller is connected the streaming-button remap is off. Screenshot: `shots/08-dock-2026-12-14.png`.
+Controller behaviour has not been tried yet.
+
+Large uploads: `tv.py --push` and `b64push.py` on a whole APK both timed out on this TV. What worked: `split -b 8M`,
+send each piece with `tools/b64push.py`, `cat` them together in `/data/local/tmp`, compare `md5sum`, `pm install`.
+
 ## Upstream updates
 
 - **2026-12-14**: submodule moved from `fe6cdce` to `30b33f1`. `launcher/config.patch` applied and was
@@ -101,7 +119,8 @@ tools/venv/bin/python -I tools/tv.py 'cmd package set-home-activity --user 0 com
       Re-push the theme after reinstalling the launcher if the ramp stops working.
 - Note, `getevent` tip: `timeout 180 getevent -lt` through `tv.py` didn't stop on its own here; end it with
       `tools/tv.py 'pkill getevent'` and the output arrives.
-- [ ] Pick a dock (it currently fills with BRAVIA notifications, Eco Dashboard, Media Player, Music).
+- [x] Dock, 2026-12-14: Steam Link, VLC, Kodi (see below).
+- [ ] Close ADB again after the 2026-12-14 session (Network debugging was switched on for it).
 - [x] **ADB closed**, 2026-11-23: Network debugging and USB debugging off, authorisations revoked; after a
       restart from the remote (owner confirmed both still off) `tools/adb-closed.py TV_IP` reports
       5555 refused and no Wireless debugging is advertised. To work on the TV again, turn Network debugging

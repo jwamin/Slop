@@ -1,3 +1,10 @@
 {
-  "volume_pauses_filter": true
+  "volume_pauses_filter": true,
+  "gamepad_passthrough": true,
+  "fill_dock": false,
+  "dock_apps": [
+    "com.valvesoftware.steamlink",
+    "org.videolan.vlc",
+    "org.xbmc.kodi"
+  ]
 }
