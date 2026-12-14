@@ -120,7 +120,8 @@ send each piece with `tools/b64push.py`, `cat` them together in `/data/local/tmp
 - Note, `getevent` tip: `timeout 180 getevent -lt` through `tv.py` didn't stop on its own here; end it with
       `tools/tv.py 'pkill getevent'` and the output arrives.
 - [x] Dock, 2026-12-14: Steam Link, VLC, Kodi (see below).
-- [ ] Close ADB again after the 2026-12-14 session (Network debugging was switched on for it).
+- [x] **ADB closed**, 2026-12-14: owner switched debugging off; `tools/adb-closed.py TV_IP` reports
+      5555 refused. Not re-checked after a restart, and revoking authorisations was not confirmed.
 - [x] **ADB closed**, 2026-11-23: Network debugging and USB debugging off, authorisations revoked; after a
       restart from the remote (owner confirmed both still off) `tools/adb-closed.py TV_IP` reports
       5555 refused and no Wireless debugging is advertised. To work on the TV again, turn Network debugging
