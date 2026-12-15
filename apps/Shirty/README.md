@@ -9,10 +9,13 @@ Pick a shirt colour, then add images, logos, SVGs and lettering to the **front**
 ## Features (v1 goals)
 
 - Shirt colour: preset swatches and a colour picker
-- Four print areas: front, back, left sleeve, right sleeve
+- Shirt styles: classic tee and babydoll
+- Four print areas: front, back, left sleeve, right sleeve (sleeve art follows the sleeve and is clipped to the garment)
+- Previews from the front, back, left and right
 - Layers: text, images, SVGs, with move / scale / rotate / opacity / reorder
-- Export: transparent print-resolution PNG per area, plus a shirt mockup composite
-- Designs saved locally, optionally organised into projects (capsules/brands) and tags
+- Export: transparent print-resolution PNG per area, plus shirt mockups from each side
+- Undo/redo
+- Designs saved and synced via iCloud (CloudKit), optionally organised into projects (capsules/brands) and tags
 - Simple single-screen editor that adapts to iPhone, iPad and Mac
 
 ## Design notes

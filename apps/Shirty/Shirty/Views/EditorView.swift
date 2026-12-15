@@ -11,9 +11,12 @@ struct EditorView: View {
     @State private var area: Area = .front
     @State private var selection: Layer.ID?
     @State private var showPreview = false
+    @State private var previewSide: ShirtSide = .front
     @State private var photoItem: PhotosPickerItem?
     @State private var importingFile = false
     @State private var exporting = false
+    @State private var history = DesignHistory()
+    @State private var restoring = false
 
     init(record: DesignRecord) {
         self.record = record
@@ -22,10 +25,17 @@ struct EditorView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Picker("Area", selection: $area) {
-                ForEach(Area.allCases) { Text($0.title).tag($0) }
+            if showPreview {
+                Picker("View", selection: $previewSide) {
+                    ForEach(ShirtSide.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } else {
+                Picker("Area", selection: $area) {
+                    ForEach(Area.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
 
             canvas
                 .frame(maxWidth: 520, maxHeight: .infinity)
@@ -45,11 +55,20 @@ struct EditorView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onChange(of: design) { _, new in
+        .onChange(of: design) { old, new in
+            if restoring { restoring = false } else { history.record(previous: old) }
             record.design = new
             try? context.save()
         }
         .toolbar {
+            ToolbarItemGroup {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                    .disabled(!history.canUndo)
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
+                    .disabled(!history.canRedo)
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             ToolbarItem {
                 Button("Export", systemImage: "square.and.arrow.up") { exporting = true }
             }
@@ -73,7 +92,7 @@ struct EditorView: View {
 
     @ViewBuilder private var canvas: some View {
         if showPreview {
-            ShirtMockupView(design: design, side: area == .back ? .back : .front)
+            ShirtMockupView(design: design, side: previewSide)
         } else {
             EditableCanvas(design: $design, area: area, selection: $selection)
         }
@@ -88,10 +107,22 @@ struct EditorView: View {
             Button("File", systemImage: "folder") { importingFile = true }
             Spacer()
             Toggle("Preview", systemImage: "tshirt", isOn: $showPreview)
+                .onChange(of: showPreview) { _, on in
+                    if on { previewSide = area == .back ? .back : .front }
+                }
                 .toggleStyle(.button)
         }
         .labelStyle(.titleAndIcon)
         .buttonStyle(.bordered)
+    }
+
+    private func undo() { if let d = history.undo(current: design) { restore(d) } }
+    private func redo() { if let d = history.redo(current: design) { restore(d) } }
+
+    private func restore(_ d: Design) {
+        restoring = d != design
+        design = d
+        if design.layer(id: selection, in: area) == nil { selection = nil }
     }
 
     private func addText() {

@@ -22,9 +22,14 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 - `ProjectRecord` (capsule / brand / collection) with a to-many `designs` relationship; `DesignRecord.project` is optional and nullified on project delete, so designs are never lost.
 - Free-form `tags` live on `Design`. Home has a filter menu (All / No Project / project / #tag), "Move to Project", "Edit Tags". Nothing requires either.
 
+## Shirt styles and previews
+- `ShirtStyle` (classic tee, babydoll) lives on `Design`; each style has its own silhouette, print areas and print sizes in `ShirtTemplate`. Older saved designs without the field decode as classic.
+- Mockup views: front, back, left, right (`ShirtSide`, wearer's left/right). Sleeve prints are turned to follow the sleeve slope, foreshortened to suggest wrapping round the arm, and clipped to the garment outline. Side views show the sleeve face-on plus a squeezed strip of the front/back print wrapping round the torso (an approximation, not a 3D projection; that is the later 3D milestone).
+- The editor edits sleeves flat and face-on; the Preview toggle shows the oriented result.
+
 ## Export (v1)
 - Per-area transparent PNG at print resolution (e.g. 4500×5400 for front/back, smaller for sleeves).
-- Mockup composite PNG (shirt coloured, all areas placed).
+- Mockup PNGs for front, back, left and right (shirt coloured, all areas placed).
 - Share via `ShareLink` / `fileExporter`. PDF/SVG deferred.
 
 ## Milestones
@@ -33,7 +38,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 3. (done) Text and image layers with gesture editing and inspector.
 4. (done) SVG import.
 5. (done) Export (area PNGs + mockup) and save/load.
-6. Polish: undo/redo (snapshot `Design` values), thumbnails, platform tweaks.
+6. (done: undo/redo; thumbnails use the live mockup) Polish: undo/redo (snapshot `Design` values), thumbnails, platform tweaks.
 7. Later: 3D preview (`SceneView`/RealityKit) using area textures.
 
 ## Critical files

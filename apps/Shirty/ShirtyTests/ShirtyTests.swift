@@ -127,7 +127,7 @@ final class AssetAndLayerTests: XCTestCase {
         XCTAssertEqual(pixel[3], 0)
 
         let urls = try Exporter.exportAll(design: design)
-        XCTAssertEqual(urls.count, 3)   // two mockups + front print
+        XCTAssertEqual(urls.count, 5)   // four mockups + front print
         XCTAssertTrue(urls.allSatisfy { $0.lastPathComponent.hasPrefix("A-B- test") })
     }
 
@@ -152,5 +152,43 @@ final class AssetAndLayerTests: XCTestCase {
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(image.width, 900)
         XCTAssertNotEqual(ShirtTemplate.aspectHeightOverWidth(for: .babydoll), ShirtTemplate.aspectHeightOverWidth(for: .classic))
+    }
+
+    func testSleeveSlotsMirrorBetweenFrontAndBack() {
+        XCTAssertEqual(ShirtTemplate.slot(for: .leftSleeve, side: .front), .viewerRight)
+        XCTAssertEqual(ShirtTemplate.slot(for: .leftSleeve, side: .back), .viewerLeft)
+        XCTAssertNil(ShirtTemplate.slot(for: .front, side: .front))
+        XCTAssertNil(ShirtTemplate.slot(for: .leftSleeve, side: .left))
+        for style in ShirtStyle.allCases {
+            // Sleeve prints turn to follow the sleeve: opposite directions on each side.
+            XCTAssertEqual(ShirtTemplate.sleeveRotation(slot: .viewerLeft, style: style),
+                           -ShirtTemplate.sleeveRotation(slot: .viewerRight, style: style))
+        }
+    }
+
+    @MainActor
+    func testExportIncludesAllFourMockupViews() throws {
+        let urls = try Exporter.exportAll(design: Design(name: "V"))
+        XCTAssertEqual(urls.map(\.lastPathComponent).sorted(),
+                       ["V-mockup-back.png", "V-mockup-front.png", "V-mockup-left.png", "V-mockup-right.png"])
+    }
+
+    func testHistoryCoalescesRapidEditsAndUndoRedo() {
+        var history = DesignHistory()
+        let t0 = Date()
+        let a = Design(name: "a"), b = Design(name: "b"), c = Design(name: "c")
+        history.record(previous: a, at: t0)                      // start of a drag
+        history.record(previous: b, at: t0.addingTimeInterval(0.1))   // same gesture: coalesced
+        XCTAssertEqual(history.undoStack.count, 1)
+        history.record(previous: b, at: t0.addingTimeInterval(2))     // new edit
+        XCTAssertEqual(history.undoStack.count, 2)
+
+        XCTAssertEqual(history.undo(current: c)?.name, "b")
+        XCTAssertTrue(history.canRedo)
+        XCTAssertEqual(history.redo(current: b)?.name, "c")
+        history.record(previous: c, at: t0.addingTimeInterval(5))
+        XCTAssertFalse(history.canRedo)                             // new edit clears redo
+        var empty = DesignHistory()
+        XCTAssertNil(empty.undo(current: a))
     }
 }

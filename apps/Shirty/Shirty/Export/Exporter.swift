@@ -36,8 +36,9 @@ enum Exporter {
             urls.append(url)
         }
 
-        try write(mockupPNG(design: design, side: .front), "mockup-front")
-        try write(mockupPNG(design: design, side: .back), "mockup-back")
+        for side in ShirtSide.allCases {
+            try write(mockupPNG(design: design, side: side), "mockup-\(side.rawValue)")
+        }
         for area in Area.allCases where !design.layers(in: area).isEmpty {
             try write(areaPNG(design: design, area: area), "print-\(area.rawValue)")
         }
