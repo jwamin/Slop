@@ -37,12 +37,14 @@ final class ShirtyTests: XCTestCase {
     }
 
     func testPrintAreaFramesFitInsideShirtBox() {
-        let box = CGSize(width: 1000, height: 1000 * ShirtTemplate.aspectHeightOverWidth)
-        let bounds = CGRect(origin: .zero, size: box)
-        for area in Area.allCases {
-            let f = ShirtTemplate.frame(for: area, in: box)
-            XCTAssertTrue(bounds.contains(f), "\(area) outside shirt box")
-            XCTAssertEqual(f.width / f.height, ShirtTemplate.aspect(for: area), accuracy: 0.001)
+        for style in ShirtStyle.allCases {
+            let box = CGSize(width: 1000, height: 1000 * ShirtTemplate.aspectHeightOverWidth(for: style))
+            let bounds = CGRect(origin: .zero, size: box)
+            for area in Area.allCases {
+                let f = ShirtTemplate.frame(for: area, in: box, style: style)
+                XCTAssertTrue(bounds.contains(f), "\(style) \(area) outside shirt box")
+                XCTAssertEqual(f.width / f.height, ShirtTemplate.aspect(for: area, style: style), accuracy: 0.001)
+            }
         }
     }
 
@@ -127,5 +129,28 @@ final class AssetAndLayerTests: XCTestCase {
         let urls = try Exporter.exportAll(design: design)
         XCTAssertEqual(urls.count, 3)   // two mockups + front print
         XCTAssertTrue(urls.allSatisfy { $0.lastPathComponent.hasPrefix("A-B- test") })
+    }
+
+    func testStyleRoundTripAndLegacyDecode() throws {
+        let babydoll = Design(name: "B", style: .babydoll)
+        let data = try JSONEncoder().encode(babydoll)
+        XCTAssertEqual(try JSONDecoder().decode(Design.self, from: data).style, .babydoll)
+
+        // Designs saved before `style`/`tags` existed must still load.
+        let legacy = Data(#"{"name":"Old","shirtColor":{"red":1,"green":0,"blue":0,"alpha":1},"layers":[]}"#.utf8)
+        let old = try JSONDecoder().decode(Design.self, from: legacy)
+        XCTAssertEqual(old.name, "Old")
+        XCTAssertEqual(old.style, .classic)
+        XCTAssertEqual(old.tags, [])
+    }
+
+    @MainActor
+    func testBabydollExportUsesStyleSizes() throws {
+        let design = Design(style: .babydoll)
+        let data = try XCTUnwrap(Exporter.areaPNG(design: design, area: .rightSleeve))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 900)
+        XCTAssertNotEqual(ShirtTemplate.aspectHeightOverWidth(for: .babydoll), ShirtTemplate.aspectHeightOverWidth(for: .classic))
     }
 }

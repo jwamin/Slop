@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 enum Exporter {
     /// Transparent, print-resolution PNG of one area (sizes from `ShirtTemplate.printSize`).
     static func areaPNG(design: Design, area: Area) -> Data? {
-        let size = ShirtTemplate.printSize(for: area)
+        let size = ShirtTemplate.printSize(for: area, style: design.style)
         let view = AreaCanvasView(design: design, area: area)
             .frame(width: size.width, height: size.height)
             .environment(\.displayScale, 1)
@@ -17,7 +17,7 @@ enum Exporter {
     /// Shirt mockup (coloured shirt with the visible areas) on a transparent background.
     static func mockupPNG(design: Design, side: ShirtSide, width: CGFloat = 2000) -> Data? {
         let view = ShirtMockupView(design: design, side: side)
-            .frame(width: width, height: width * ShirtTemplate.aspectHeightOverWidth)
+            .frame(width: width, height: width * ShirtTemplate.aspectHeightOverWidth(for: design.style))
             .environment(\.displayScale, 1)
         return png(view)
     }

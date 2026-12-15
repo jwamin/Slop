@@ -123,6 +123,12 @@ struct EditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Shirt colour")
             }
+            Picker("Style", selection: $design.style) {
+                ForEach(ShirtStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
             ColorPicker("Custom colour", selection: shirtColorBinding, supportsOpacity: false)
                 .labelsHidden()
         }

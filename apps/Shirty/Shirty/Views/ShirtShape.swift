@@ -2,10 +2,13 @@ import SwiftUI
 
 /// T-shirt silhouette drawn in a unit box (use with `ShirtTemplate.aspectHeightOverWidth`).
 struct ShirtShape: Shape {
+    var style: ShirtStyle = .classic
+
     func path(in r: CGRect) -> Path {
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height)
         }
+        if style == .babydoll { return babydoll(pt) }
         var p = Path()
         p.move(to: pt(0.38, 0.03))
         p.addLine(to: pt(0.22, 0.07))
@@ -20,6 +23,26 @@ struct ShirtShape: Shape {
         p.addLine(to: pt(0.78, 0.07))
         p.addLine(to: pt(0.62, 0.03))
         p.addQuadCurve(to: pt(0.38, 0.03), control: pt(0.5, 0.15))
+        p.closeSubpath()
+        return p
+    }
+
+    /// Fitted, cropped body with cap sleeves and a scooped neckline.
+    private func babydoll(_ pt: (CGFloat, CGFloat) -> CGPoint) -> Path {
+        var p = Path()
+        p.move(to: pt(0.38, 0.04))
+        p.addLine(to: pt(0.25, 0.08))
+        p.addLine(to: pt(0.08, 0.20))
+        p.addLine(to: pt(0.13, 0.30))
+        p.addLine(to: pt(0.25, 0.27))
+        p.addQuadCurve(to: pt(0.24, 0.94), control: pt(0.31, 0.58))   // nipped waist, flared hem
+        p.addLine(to: pt(0.76, 0.94))
+        p.addQuadCurve(to: pt(0.75, 0.27), control: pt(0.69, 0.58))
+        p.addLine(to: pt(0.87, 0.30))
+        p.addLine(to: pt(0.92, 0.20))
+        p.addLine(to: pt(0.75, 0.08))
+        p.addLine(to: pt(0.62, 0.04))
+        p.addQuadCurve(to: pt(0.38, 0.04), control: pt(0.5, 0.20))
         p.closeSubpath()
         return p
     }

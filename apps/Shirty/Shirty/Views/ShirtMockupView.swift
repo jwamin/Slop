@@ -16,10 +16,10 @@ struct ShirtMockupView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                ShirtShape().fill(Color(design.shirtColor))
-                ShirtShape().stroke(.secondary.opacity(0.5), lineWidth: 1)
+                ShirtShape(style: design.style).fill(Color(design.shirtColor))
+                ShirtShape(style: design.style).stroke(.secondary.opacity(0.5), lineWidth: 1)
                 ForEach([side.bodyArea, .leftSleeve, .rightSleeve]) { area in
-                    let f = ShirtTemplate.frame(for: area, in: geo.size)
+                    let f = ShirtTemplate.frame(for: area, in: geo.size, style: design.style)
                     AreaCanvasView(design: design, area: area)
                         .frame(width: f.width, height: f.height)
                         .overlay {
@@ -32,7 +32,7 @@ struct ShirtMockupView: View {
                 }
             }
         }
-        .aspectRatio(1 / ShirtTemplate.aspectHeightOverWidth, contentMode: .fit)
+        .aspectRatio(1 / ShirtTemplate.aspectHeightOverWidth(for: design.style), contentMode: .fit)
     }
 }
 

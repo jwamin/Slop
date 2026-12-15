@@ -16,6 +16,20 @@ enum Area: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Garment cut. Each style has its own silhouette, print areas and print sizes.
+enum ShirtStyle: String, Codable, CaseIterable, Identifiable {
+    case classic, babydoll
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: "Classic Tee"
+        case .babydoll: "Babydoll"
+        }
+    }
+}
+
 /// RGBA colour stored as plain components so the model has no UI dependency.
 struct RGBAColor: Codable, Equatable, Hashable {
     var red: Double
@@ -58,10 +72,30 @@ struct Layer: Codable, Equatable, Identifiable {
 struct Design: Codable, Equatable {
     var name = "Untitled"
     var shirtColor: RGBAColor = .white
+    var style: ShirtStyle = .classic
     /// Optional free-form labels for organising (e.g. "summer", "capsule 2").
     var tags: [String] = []
     /// Layers per area, ordered back-to-front.
     var layers: [Area: [Layer]] = [:]
+
+    init(name: String = "Untitled", shirtColor: RGBAColor = .white, style: ShirtStyle = .classic,
+         tags: [String] = [], layers: [Area: [Layer]] = [:]) {
+        self.name = name
+        self.shirtColor = shirtColor
+        self.style = style
+        self.tags = tags
+        self.layers = layers
+    }
+
+    /// Tolerant decoding: designs saved before a field existed still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
+        shirtColor = try c.decodeIfPresent(RGBAColor.self, forKey: .shirtColor) ?? .white
+        style = try c.decodeIfPresent(ShirtStyle.self, forKey: .style) ?? .classic
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        layers = try c.decodeIfPresent([Area: [Layer]].self, forKey: .layers) ?? [:]
+    }
 
     func layers(in area: Area) -> [Layer] { layers[area] ?? [] }
 

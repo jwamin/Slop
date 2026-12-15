@@ -23,7 +23,7 @@ struct AreaCanvasView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
         }
-        .aspectRatio(ShirtTemplate.aspect(for: area), contentMode: .fit)
+        .aspectRatio(ShirtTemplate.aspect(for: area, style: design.style), contentMode: .fit)
     }
 }
 
