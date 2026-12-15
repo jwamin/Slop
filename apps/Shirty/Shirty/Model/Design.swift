@@ -73,6 +73,31 @@ struct Design: Codable, Equatable {
         layers[area]?.removeAll { $0.id == id }
     }
 
+    func layer(id: Layer.ID?, in area: Area) -> Layer? {
+        guard let id else { return nil }
+        return layers[area]?.first { $0.id == id }
+    }
+
+    /// Applies `change` to one layer in place.
+    mutating func mutateLayer(id: Layer.ID?, in area: Area, _ change: (inout Layer) -> Void) {
+        guard let id, var stack = layers[area], let i = stack.firstIndex(where: { $0.id == id }) else { return }
+        change(&stack[i])
+        layers[area] = stack
+    }
+
+    /// Duplicates a layer just above itself, offset slightly. Returns the copy's id.
+    @discardableResult
+    mutating func duplicateLayer(id: Layer.ID, in area: Area) -> Layer.ID? {
+        guard var stack = layers[area], let i = stack.firstIndex(where: { $0.id == id }) else { return nil }
+        var copy = stack[i]
+        copy.id = UUID()
+        copy.transform.x = min(copy.transform.x + 0.05, 1)
+        copy.transform.y = min(copy.transform.y + 0.05, 1)
+        stack.insert(copy, at: i + 1)
+        layers[area] = stack
+        return copy.id
+    }
+
     /// Moves a layer to `index` in the stack (clamped), i.e. reorders z-order.
     mutating func moveLayer(id: Layer.ID, in area: Area, to index: Int) {
         guard var stack = layers[area],

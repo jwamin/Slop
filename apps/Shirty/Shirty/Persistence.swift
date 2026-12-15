@@ -1,6 +1,7 @@
 import CoreData
 
-/// Local Core Data stack. CloudKit sync is intentionally off for v1.
+/// Core Data stack mirrored through CloudKit, so designs, projects and imported
+/// assets persist and sync across the user's devices (iPhone, iPad, Mac).
 struct PersistenceController {
     static let shared = PersistenceController()
 
@@ -15,16 +16,24 @@ struct PersistenceController {
         return result
     }()
 
-    let container: NSPersistentContainer
+    let container: NSPersistentCloudKitContainer
 
+    /// `inMemory` stores (previews, tests) are local only: no CloudKit mirroring.
     init(inMemory: Bool = false) {
-        container = NSPersistentContainer(name: "Shirty")
+        container = NSPersistentCloudKitContainer(name: "Shirty")
+        let description = container.persistentStoreDescriptions.first!
         if inMemory {
-            container.persistentStoreDescriptions.first!.url = URL(fileURLWithPath: "/dev/null")
+            description.url = URL(fileURLWithPath: "/dev/null")
+            description.cloudKitContainerOptions = nil
         }
+        // Required for CloudKit mirroring.
+        description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
+
         container.loadPersistentStores { _, error in
             if let error { fatalError("Failed to load store: \(error)") }
         }
         container.viewContext.automaticallyMergesChangesFromParent = true
+        container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
     }
 }

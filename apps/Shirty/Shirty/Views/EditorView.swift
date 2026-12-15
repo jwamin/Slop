@@ -1,5 +1,7 @@
 import SwiftUI
 import CoreData
+import PhotosUI
+import UniformTypeIdentifiers
 
 /// Single-screen editor: choose an area, set the shirt colour, edit the canvas.
 struct EditorView: View {
@@ -7,6 +9,10 @@ struct EditorView: View {
     @ObservedObject var record: DesignRecord
     @State private var design: Design
     @State private var area: Area = .front
+    @State private var selection: Layer.ID?
+    @State private var showPreview = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var importingFile = false
 
     init(record: DesignRecord) {
         self.record = record
@@ -14,7 +20,7 @@ struct EditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             Picker("Area", selection: $area) {
                 ForEach(Area.allCases) { Text($0.title).tag($0) }
             }
@@ -22,6 +28,14 @@ struct EditorView: View {
 
             canvas
                 .frame(maxWidth: 520, maxHeight: .infinity)
+
+            toolStrip
+
+            ScrollView {
+                InspectorView(design: $design, area: area, selection: $selection)
+                    .padding(.horizontal, 2)
+            }
+            .frame(maxHeight: 150)
 
             colorBar
         }
@@ -34,19 +48,58 @@ struct EditorView: View {
             record.design = new
             try? context.save()
         }
+        .onChange(of: area) { selection = nil }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) { addImage(data) }
+                photoItem = nil
+            }
+        }
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url) { addImage(data) }
+        }
     }
 
     @ViewBuilder private var canvas: some View {
-        switch area {
-        case .front, .back:
-            ShirtMockupView(design: design, side: area == .front ? .front : .back, highlight: area)
-        case .leftSleeve, .rightSleeve:
-            // Sleeves are small on the mockup, so edit them at full size.
-            AreaCanvasView(design: design, area: area)
-                .background(Color(design.shirtColor))
-                .overlay(Rectangle().stroke(.secondary.opacity(0.5)))
-                .padding(.horizontal, 40)
+        if showPreview {
+            ShirtMockupView(design: design, side: area == .back ? .back : .front)
+        } else {
+            EditableCanvas(design: $design, area: area, selection: $selection)
         }
+    }
+
+    private var toolStrip: some View {
+        HStack(spacing: 20) {
+            Button("Text", systemImage: "textformat", action: addText)
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("Photo", systemImage: "photo")
+            }
+            Button("File", systemImage: "folder") { importingFile = true }
+            Spacer()
+            Toggle("Preview", systemImage: "tshirt", isOn: $showPreview)
+                .toggleStyle(.button)
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.bordered)
+    }
+
+    private func addText() {
+        showPreview = false
+        let layer = Layer(content: .text(TextSpec(string: "Your Text")), transform: LayerTransform(scale: 0.6))
+        design.add(layer, to: area)
+        selection = layer.id
+    }
+
+    private func addImage(_ data: Data) {
+        guard PlatformImage(data: data) != nil, let id = try? AssetStore.shared.save(data) else { return }
+        showPreview = false
+        let layer = Layer(content: .image(assetID: id), transform: LayerTransform(scale: 0.7))
+        design.add(layer, to: area)
+        selection = layer.id
     }
 
     private var colorBar: some View {

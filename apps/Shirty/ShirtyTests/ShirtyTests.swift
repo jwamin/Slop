@@ -61,3 +61,27 @@ final class ShirtyTests: XCTestCase {
         XCTAssertEqual(filed.design.tags, ["logo"])
     }
 }
+
+final class AssetAndLayerTests: XCTestCase {
+    @MainActor
+    func testAssetStoreRoundTrip() throws {
+        let store = AssetStore(context: PersistenceController(inMemory: true).container.viewContext)
+        let id = try store.save(Data([1, 2, 3]))
+        XCTAssertEqual(store.data(for: id), Data([1, 2, 3]))
+        XCTAssertNil(store.image(for: id))          // not an image
+        XCTAssertNil(store.data(for: UUID()))
+    }
+
+    func testMutateAndDuplicateLayer() {
+        var design = Design()
+        let layer = Layer(content: .text(TextSpec(string: "A")))
+        design.add(layer, to: .front)
+        design.mutateLayer(id: layer.id, in: .front) { $0.transform.rotation = 45 }
+        XCTAssertEqual(design.layer(id: layer.id, in: .front)?.transform.rotation, 45)
+        let copy = design.duplicateLayer(id: layer.id, in: .front)
+        XCTAssertNotNil(copy)
+        XCTAssertEqual(design.layers(in: .front).count, 2)
+        XCTAssertEqual(design.layers(in: .front)[1].id, copy)
+        XCTAssertEqual(5.clamped(0...3), 3)
+    }
+}
