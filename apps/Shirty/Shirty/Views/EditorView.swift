@@ -56,7 +56,7 @@ struct EditorView: View {
                 photoItem = nil
             }
         }
-        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image, .svg]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -95,9 +95,11 @@ struct EditorView: View {
     }
 
     private func addImage(_ data: Data) {
-        guard PlatformImage(data: data) != nil, let id = try? AssetStore.shared.save(data) else { return }
+        let isSVG = AssetStore.isSVG(data)
+        guard isSVG || PlatformImage(data: data) != nil, let id = try? AssetStore.shared.save(data) else { return }
         showPreview = false
-        let layer = Layer(content: .image(assetID: id), transform: LayerTransform(scale: 0.7))
+        let layer = Layer(content: isSVG ? .svg(assetID: id) : .image(assetID: id),
+                          transform: LayerTransform(scale: 0.7))
         design.add(layer, to: area)
         selection = layer.id
     }

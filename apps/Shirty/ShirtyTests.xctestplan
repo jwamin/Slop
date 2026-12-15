@@ -1,0 +1,35 @@
+{
+  "configurations" : [
+    {
+      "id" : "2D09CECF-6760-49DB-AB36-AEECBA4872FC",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "performanceAntipatternCheckerEnabled" : true,
+    "testInteropMode" : "complete"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Shirty.xcodeproj",
+        "identifier" : "08F4199E30D1992B003E6174",
+        "name" : "ShirtyTests"
+      }
+    },
+    {
+      "enabled" : false,
+      "parallelizable" : true,
+      "target" : {
+        "containerPath" : "container:Shirty.xcodeproj",
+        "identifier" : "08F419A830D1992B003E6174",
+        "name" : "ShirtyUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

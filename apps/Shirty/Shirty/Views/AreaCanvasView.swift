@@ -31,6 +31,7 @@ private struct LayerView: View {
     let layer: Layer
     let canvas: CGSize
     let isSelected: Bool
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let t = layer.transform
@@ -60,9 +61,12 @@ private struct LayerView: View {
             } else {
                 missing(width)
             }
-        case .svg:
-            // SVG rendering arrives in milestone 4.
-            missing(width)
+        case .svg(let id):
+            if let image = AssetStore.shared.svgImage(for: id, pixelWidth: width * displayScale) {
+                Image(platform: image).resizable().scaledToFit().frame(width: width)
+            } else {
+                missing(width)
+            }
         }
     }
 

@@ -8,7 +8,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 - **Persistence:** swap the `Item` entity for `DesignRecord` (id, name, updatedAt, `designJSON` Data, thumbnail, external-storage `assets`). Keep `Persistence.swift`; CloudKit (`NSPersistentCloudKitContainer`) is the store, so designs, projects and assets sync across iPhone/iPad/Mac. In-memory stores (tests/previews) skip CloudKit. The iCloud container must be selected under Signing & Capabilities.
 - **Rendering:** one `AreaCanvasView(area:design:)` SwiftUI view renders a layer stack at a given pixel size. The editor, thumbnails and export all use it, so there is one rendering path. Export uses `ImageRenderer` (scale to print size, transparent background).
 - **Shirt template:** vector shirt silhouette (SwiftUI `Shape`, tinted by colour) with defined print-area rects per `Area`. Mockup = shirt shape + each area's canvas composited into its rect. Print-area rects live in one `ShirtTemplate` struct so a 3D model can later map the same area textures to UV regions (SceneKit/RealityKit; area PNGs become material textures).
-- **SVG:** import via system SVG support where available (`NSImage`/`UIImage` SVG via Image I/O, or a small parser fallback); rasterise at export scale. Verify what the 27.0 SDK supports before choosing; fall back to a lightweight third-party package only if needed.
+- **SVG:** `NSImage` loads SVG natively on macOS but `UIImage(data:)` does not on iOS, so both platforms use the SwiftDraw package (Zlib licence, SPM, v0.31). `AssetStore.svgImage(for:pixelWidth:)` rasterises at the size needed (power-of-two buckets, cached), so SVGs stay sharp at print size. Original SVG data is kept in `AssetRecord`.
 - **Images:** `PhotosPicker` + `fileImporter` (drag-and-drop on macOS/iPad); stored in `assets`, referenced by ID. Stored as `AssetRecord` (external binary) in Core Data so they sync via CloudKit with the designs (not as local files).
 
 ## UI (simple)
@@ -31,7 +31,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 1. (done) Replace template: remove `Item`, add model types + `DesignRecord`, home grid (`ShirtyApp.swift`, `ContentView.swift`, `Persistence.swift`, `Shirty.xcdatamodeld`).
 2. (done) Shirt template shape + area canvas + colour picker.
 3. (done) Text and image layers with gesture editing and inspector.
-4. SVG import.
+4. (done) SVG import.
 5. Export (area PNGs + mockup) and save/load.
 6. Polish: undo/redo (snapshot `Design` values), thumbnails, platform tweaks.
 7. Later: 3D preview (`SceneView`/RealityKit) using area textures.

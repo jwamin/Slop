@@ -84,4 +84,22 @@ final class AssetAndLayerTests: XCTestCase {
         XCTAssertEqual(design.layers(in: .front)[1].id, copy)
         XCTAssertEqual(5.clamped(0...3), 3)
     }
+
+    static let sampleSVG = Data("""
+    <svg xmlns="http://www.w3.org/2000/svg" width="100" height="60" viewBox="0 0 100 60">
+      <rect width="100" height="60" fill="#e33"/><circle cx="50" cy="30" r="20" fill="white"/></svg>
+    """.utf8)
+
+    @MainActor
+    func testSVGImportAndRaster() throws {
+        XCTAssertTrue(AssetStore.isSVG(Self.sampleSVG))
+        XCTAssertFalse(AssetStore.isSVG(Data([0x89, 0x50, 0x4E, 0x47])))
+        let store = AssetStore(context: PersistenceController(inMemory: true).container.viewContext)
+        let id = try store.save(Self.sampleSVG)
+        let small = try XCTUnwrap(store.svgImage(for: id, pixelWidth: 100))
+        let big = try XCTUnwrap(store.svgImage(for: id, pixelWidth: 1000))
+        XCTAssertEqual(small.size.width / small.size.height, 100.0 / 60.0, accuracy: 0.05)
+        XCTAssertGreaterThan(big.size.width, small.size.width)
+        XCTAssertEqual(AssetStore.bucket(1000), 1024)
+    }
 }

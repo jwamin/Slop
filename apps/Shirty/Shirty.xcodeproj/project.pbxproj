@@ -6,6 +6,10 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		08A3CB1230D1AC0000C8A3DA /* SwiftDraw in Frameworks */ = {isa = PBXBuildFile; productRef = 08A3CB1130D1AC0000C8A3DA /* SwiftDraw */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		08F419A030D1992B003E6174 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -24,6 +28,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		08A3CB0030D1AB9C00C8A3DA /* ShirtyTests.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = ShirtyTests.xctestplan; sourceTree = "<group>"; };
+		08A3CB0130D1ABF700C8A3DA /* Shirty.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Shirty.xctestplan; sourceTree = "<group>"; };
 		08F4198B30D19929003E6174 /* Shirty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Shirty.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		08F4199F30D1992B003E6174 /* ShirtyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShirtyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		08F419A930D1992B003E6174 /* ShirtyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShirtyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -64,6 +70,7 @@
 		08F4198830D19929003E6174 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				08A3CB1230D1AC0000C8A3DA /* SwiftDraw in Frameworks */,
 			);
 		};
 		08F4199C30D1992B003E6174 /* Frameworks */ = {
@@ -82,6 +89,8 @@
 		08F4198230D19929003E6174 = {
 			isa = PBXGroup;
 			children = (
+				08A3CB0130D1ABF700C8A3DA /* Shirty.xctestplan */,
+				08A3CB0030D1AB9C00C8A3DA /* ShirtyTests.xctestplan */,
 				08F4198D30D19929003E6174 /* Shirty */,
 				08F419A230D1992B003E6174 /* ShirtyTests */,
 				08F419AC30D1992B003E6174 /* ShirtyUITests */,
@@ -116,6 +125,9 @@
 				08F4198D30D19929003E6174 /* Shirty */,
 			);
 			name = Shirty;
+			packageProductDependencies = (
+				08A3CB1130D1AC0000C8A3DA /* SwiftDraw */,
+			);
 			productName = Shirty;
 			productReference = 08F4198B30D19929003E6174 /* Shirty.app */;
 			productType = "com.apple.product-type.application";
@@ -194,6 +206,9 @@
 			);
 			mainGroup = 08F4198230D19929003E6174;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				08A3CB1030D1AC0000C8A3DA /* XCRemoteSwiftPackageReference "SwiftDraw" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 08F4198C30D19929003E6174 /* Products */;
 			projectDirPath = "";
@@ -606,6 +621,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		08A3CB1030D1AC0000C8A3DA /* XCRemoteSwiftPackageReference "SwiftDraw" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/swhitty/SwiftDraw";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.31.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		08A3CB1130D1AC0000C8A3DA /* SwiftDraw */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 08A3CB1030D1AC0000C8A3DA /* XCRemoteSwiftPackageReference "SwiftDraw" */;
+			productName = SwiftDraw;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 08F4198330D19929003E6174 /* Project object */;
 	validationLevel = 1;
