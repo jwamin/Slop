@@ -13,6 +13,7 @@ struct EditorView: View {
     @State private var showPreview = false
     @State private var photoItem: PhotosPickerItem?
     @State private var importingFile = false
+    @State private var exporting = false
 
     init(record: DesignRecord) {
         self.record = record
@@ -48,6 +49,12 @@ struct EditorView: View {
             record.design = new
             try? context.save()
         }
+        .toolbar {
+            ToolbarItem {
+                Button("Export", systemImage: "square.and.arrow.up") { exporting = true }
+            }
+        }
+        .sheet(isPresented: $exporting) { ExportSheet(design: design) }
         .onChange(of: area) { selection = nil }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }

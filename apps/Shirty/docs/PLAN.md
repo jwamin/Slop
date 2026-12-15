@@ -32,7 +32,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 2. (done) Shirt template shape + area canvas + colour picker.
 3. (done) Text and image layers with gesture editing and inspector.
 4. (done) SVG import.
-5. Export (area PNGs + mockup) and save/load.
+5. (done) Export (area PNGs + mockup) and save/load.
 6. Polish: undo/redo (snapshot `Design` values), thumbnails, platform tweaks.
 7. Later: 3D preview (`SceneView`/RealityKit) using area textures.
 

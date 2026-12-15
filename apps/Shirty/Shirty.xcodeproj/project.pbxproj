@@ -28,8 +28,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		08A3CB0030D1AB9C00C8A3DA /* ShirtyTests.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = ShirtyTests.xctestplan; sourceTree = "<group>"; };
-		08A3CB0130D1ABF700C8A3DA /* Shirty.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Shirty.xctestplan; sourceTree = "<group>"; };
 		08F4198B30D19929003E6174 /* Shirty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Shirty.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		08F4199F30D1992B003E6174 /* ShirtyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShirtyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		08F419A930D1992B003E6174 /* ShirtyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShirtyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -89,8 +87,6 @@
 		08F4198230D19929003E6174 = {
 			isa = PBXGroup;
 			children = (
-				08A3CB0130D1ABF700C8A3DA /* Shirty.xctestplan */,
-				08A3CB0030D1AB9C00C8A3DA /* ShirtyTests.xctestplan */,
 				08F4198D30D19929003E6174 /* Shirty */,
 				08F419A230D1992B003E6174 /* ShirtyTests */,
 				08F419AC30D1992B003E6174 /* ShirtyUITests */,

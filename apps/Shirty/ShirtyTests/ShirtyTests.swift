@@ -1,5 +1,6 @@
 import XCTest
 import CoreData
+import ImageIO
 @testable import Shirty
 
 final class ShirtyTests: XCTestCase {
@@ -101,5 +102,30 @@ final class AssetAndLayerTests: XCTestCase {
         XCTAssertEqual(small.size.width / small.size.height, 100.0 / 60.0, accuracy: 0.05)
         XCTAssertGreaterThan(big.size.width, small.size.width)
         XCTAssertEqual(AssetStore.bucket(1000), 1024)
+    }
+
+    @MainActor
+    func testExportPixelSizesAndTransparency() throws {
+        var design = Design(name: "A/B: test", shirtColor: .black)
+        design.add(Layer(content: .text(TextSpec(string: "Hi", color: .white))), to: .front)
+
+        let data = try XCTUnwrap(Exporter.areaPNG(design: design, area: .leftSleeve))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(image.width, 1200)
+        XCTAssertEqual(image.height, 1200)
+        XCTAssertTrue(image.alphaInfo != .none && image.alphaInfo != .noneSkipFirst && image.alphaInfo != .noneSkipLast)
+
+        // Empty area is fully transparent (shirt colour is NOT baked into print art).
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        XCTAssertEqual(pixel[3], 0)
+
+        let urls = try Exporter.exportAll(design: design)
+        XCTAssertEqual(urls.count, 3)   // two mockups + front print
+        XCTAssertTrue(urls.allSatisfy { $0.lastPathComponent.hasPrefix("A-B- test") })
     }
 }
