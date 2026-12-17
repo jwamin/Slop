@@ -7,6 +7,17 @@ final class StylePickerModelTests: XCTestCase {
         XCTAssertEqual(StylePickerModel.fallbackArea(current: .leftSleeve, style: .classic), .leftSleeve)
     }
 
+    func testFallbackAreaKeepsAvailableAreas() {
+        XCTAssertEqual(StylePickerModel.fallbackArea(current: .back, style: .tank), .back)
+        XCTAssertEqual(StylePickerModel.fallbackArea(current: .front, style: .tank), .front)
+    }
+
+    func testVisibleStylesKeepsHiddenCurrentInPlace() {
+        let all: [ShirtStyle] = [.classic, .vneck, .babydoll, .tank]
+        let result = StylePickerModel.visibleStyles(current: .vneck, all: all) { $0 != .vneck && $0 != .tank }
+        XCTAssertEqual(result, [.classic, .vneck, .babydoll])
+    }
+
     func testAvailableAreas() {
         XCTAssertEqual(Set(StylePickerModel.availableAreas(for: .classic)), Set(Area.allCases))
         XCTAssertEqual(StylePickerModel.availableAreas(for: .tank), [.front, .back])

@@ -4,8 +4,12 @@ import Foundation
 enum StylePickerModel {
     /// Styles shown in the style picker, in `allCases` order. The current style is always
     /// included so the picker has a valid selection.
-    static func visibleStyles(current: ShirtStyle) -> [ShirtStyle] {
-        ShirtStyle.allCases.filter { $0.spec.showsInPicker || $0 == current }
+    static func visibleStyles(
+        current: ShirtStyle,
+        all: [ShirtStyle] = ShirtStyle.allCases,
+        isVisible: (ShirtStyle) -> Bool = { $0.spec.showsInPicker }
+    ) -> [ShirtStyle] {
+        all.filter { isVisible($0) || $0 == current }
     }
 
     static func availableAreas(for style: ShirtStyle) -> [Area] {
