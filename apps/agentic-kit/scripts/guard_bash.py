@@ -12,8 +12,9 @@ F = re.I
 # A value is a run of word pieces: double-quoted, single-quoted, backslash-escaped or bare.
 _V = r"""(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])+"""
 GIT = (r"\bgit(?:\s+(?:-[Cc]\s+" + _V
-       + r"|--(?:git-dir|work-tree|namespace)\s+" + _V
-       + r"|--[a-z][a-z-]*(?:=" + _V + r")?"      # any other --long-opt[=value]
+       + r"|--(?:git-dir|work-tree|namespace|attr-source|config-env|super-prefix)(?:=|\s+)" + _V
+       # any other --long-opt[=value]; the value-taking names are excluded so the branches never overlap
+       + r"|--(?!(?:git-dir|work-tree|namespace|attr-source|config-env|super-prefix)(?![\w-]))[a-z][a-z-]*(?:=" + _V + r")?"
        + r"|-p"
        + r"))*\s+")
 
@@ -32,8 +33,8 @@ ASK = [
     (GIT + r"(push|merge|rebase)\b", "pushing, merging and rebasing need the user's explicit say-so"),
     (GIT + r"reset\s+--hard\b", "git reset --hard discards work"),
     (GIT + r"branch\b[^;&|\n]*\s(?-i:-[a-zA-Z]*D[a-zA-Z]*)(?=\s|$)", "force-deleting a branch needs confirmation"),
-    (GIT + r"branch\b(?=[^;&|\n]*\s(?-i:--delete|-[a-z]*d[a-z]*)(?=\s|$))"
-           r"(?=[^;&|\n]*\s(?-i:--force|-[a-z]*f[a-z]*)(?=\s|$))", "force-deleting a branch needs confirmation"),
+    (GIT + r"branch\b(?=[^;&|\n]*\s(?-i:--del\w*|-[a-z]*d[a-z]*)(?=\s|$))"
+           r"(?=[^;&|\n]*\s(?-i:--forc\w*|-[a-z]*f[a-z]*)(?=\s|$))", "force-deleting a branch needs confirmation"),
     (GIT + r"tag\s+(?-i:-d)\b", "deleting a tag needs confirmation"),
     (GIT + r"worktree\s+remove\b", "removing a worktree needs confirmation"),
 ]
