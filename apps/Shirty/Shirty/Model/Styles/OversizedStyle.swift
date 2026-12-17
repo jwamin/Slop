@@ -36,7 +36,7 @@ enum OversizedStyle {
             sleeve: SideSleeve(topY: 0.07, bottomY: 0.38, topHalfWidth: 0.135, bottomHalfWidth: 0.12,
                                printPlacement: Placement(x: 0.405, y: 0.13, width: 0.19)),
             stripLeftX: 0.27, stripRightX: 0.64),
-        showsInPicker: false,
+        showsInPicker: true,
         silhouette: SilhouetteSpec(
             frontNeckline: .crew, neckY: 0.03, neckHalfWidth: 0.12,
             shoulderTip: CGPoint(x: 0.09, y: 0.14),

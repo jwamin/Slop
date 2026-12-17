@@ -35,7 +35,7 @@ enum LongSleeveStyle {
             sleeve: SideSleeve(topY: 0.08, bottomY: 0.88, topHalfWidth: 0.10, bottomHalfWidth: 0.09,
                                printPlacement: Placement(x: 0.42, y: 0.20, width: 0.16)),
             stripLeftX: 0.31, stripRightX: 0.60),
-        showsInPicker: false,
+        showsInPicker: true,
         silhouette: SilhouetteSpec(
             frontNeckline: .crew, neckY: 0.03, neckHalfWidth: 0.12,
             shoulderTip: shoulderTip,

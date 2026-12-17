@@ -28,7 +28,7 @@ enum TankStyle {
             torsoLeftX: 0.34, torsoRightX: 0.66, neckY: 0.04, neckHalfWidth: 0.10,
             shoulderY: 0.10, hemY: 0.97, sleeve: nil,
             stripLeftX: 0.34, stripRightX: 0.57),
-        showsInPicker: false,
+        showsInPicker: true,
         silhouette: SilhouetteSpec(
             frontNeckline: .scoop, backNeckline: .crew, neckY: 0.03, neckHalfWidth: 0.12,
             shoulderTip: CGPoint(x: 0.31, y: 0.05),

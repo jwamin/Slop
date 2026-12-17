@@ -18,7 +18,7 @@ enum VNeckStyle {
             sleeve: SideSleeve(topY: 0.07, bottomY: 0.33, topHalfWidth: 0.13, bottomHalfWidth: 0.10,
                                printPlacement: Placement(x: 0.415, y: 0.12, width: 0.17)),
             stripLeftX: 0.31, stripRightX: 0.60),
-        showsInPicker: false,
+        showsInPicker: true,
         silhouette: SilhouetteSpec(
             frontNeckline: .v(depth: 0.20), neckY: 0.03, neckHalfWidth: 0.12,
             shoulderTip: CGPoint(x: 0.22, y: 0.07),

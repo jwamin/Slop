@@ -26,9 +26,13 @@ final class StylePickerModelTests: XCTestCase {
     func testVisibleStyles() {
         let visible = StylePickerModel.visibleStyles(current: .classic)
         XCTAssertEqual(visible, ShirtStyle.allCases.filter { $0.spec.showsInPicker })
-        let withHidden = StylePickerModel.visibleStyles(current: .tank)
-        XCTAssertTrue(withHidden.contains(.tank))
-        XCTAssertEqual(withHidden, ShirtStyle.allCases.filter { $0.spec.showsInPicker || $0 == .tank })
+        // Hidden-current behaviour, with a fake hidden style (all styles are visible for real).
+        let hideTank: (ShirtStyle) -> Bool = { $0 != .tank }
+        let withHidden = StylePickerModel.visibleStyles(current: .tank, isVisible: hideTank)
+        XCTAssertEqual(withHidden, ShirtStyle.allCases)
+        let withoutHidden = StylePickerModel.visibleStyles(current: .classic, isVisible: hideTank)
+        XCTAssertFalse(withoutHidden.contains(.tank))
+        XCTAssertEqual(withoutHidden, ShirtStyle.allCases.filter { $0 != .tank })
     }
 
     func testHiddenAreaNotice() {

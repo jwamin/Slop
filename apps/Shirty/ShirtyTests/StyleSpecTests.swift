@@ -162,10 +162,8 @@ final class StyleSpecTests: XCTestCase {
     }
 
     func testPickerVisibilityAndNewStyleSpecs() {
-        XCTAssertTrue(ShirtStyle.classic.spec.showsInPicker)
-        XCTAssertTrue(ShirtStyle.babydoll.spec.showsInPicker)
-        for style in [ShirtStyle.vneck, .raglan, .longSleeve, .tank, .oversized] {
-            XCTAssertFalse(style.spec.showsInPicker)
+        for style in ShirtStyle.allCases {
+            XCTAssertTrue(style.spec.showsInPicker, "\(style)")
         }
         XCTAssertEqual(ShirtStyle.raglan.spec.silhouette.seams, [.raglan])
         XCTAssertFalse(ShirtSeamsShape(style: .raglan, side: .front).path(in: CGRect(x: 0, y: 0, width: 100, height: 110)).isEmpty)
