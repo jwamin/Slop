@@ -1,0 +1,6 @@
+#!/bin/sh
+# Reject Claude attribution in commit messages.
+if grep -qiE 'co-authored-by:.*(claude|anthropic)|claude-session:|generated with \[?claude' "$1"; then
+  echo "commit-msg: remove Claude attribution lines (see AGENTS.md guardrails)." >&2
+  exit 1
+fi
