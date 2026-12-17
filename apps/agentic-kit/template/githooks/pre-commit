@@ -1,4 +1,5 @@
 #!/bin/sh
+# Managed by agentic-kit (copied by agentic-init; re-run it with --update to refresh).
 # Reject files that must never be committed. Extra extended-regex patterns (one per line,
 # '#' comments allowed) can be added in <repo root>/agentic.deny-paths.
 root=$(git rev-parse --show-toplevel) || exit 1

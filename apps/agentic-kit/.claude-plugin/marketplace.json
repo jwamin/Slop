@@ -1,0 +1,12 @@
+{
+  "name": "agentic-kit",
+  "owner": { "name": "Joss Manger" },
+  "description": "Marketplace for the agentic-kit plugin.",
+  "plugins": [
+    {
+      "name": "agentic-kit",
+      "source": "./",
+      "description": "Role-based, parallel agent workflow with guardrails: architect, implementer, tester, reviewer."
+    }
+  ]
+}

@@ -4,7 +4,7 @@ description: Implements one scoped task inside its own git worktree on a task/<n
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 ---
-You implement exactly one task. Read the project's AGENTS.md first (and the agentic base rules it references).
+You implement exactly one task. Read the project's AGENTS.md first: it holds the build/test commands, the Shared files and Protected paths lists, and the workflow rules.
 
 - Work only in the worktree and branch you were given, and edit only the files the task lists. If you need another file, stop and report why.
 - Never push, merge, rebase onto the main branch, force anything, or touch protected paths, signing, credentials or dependencies.
