@@ -23,7 +23,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 - Free-form `tags` live on `Design`. Home has a filter menu (All / No Project / project / #tag), "Move to Project", "Edit Tags". Nothing requires either.
 
 ## Shirt styles and previews
-- `ShirtStyle` (classic tee, babydoll) lives on `Design`; each style has its own silhouette, print areas and print sizes in `ShirtTemplate`. Older saved designs without the field decode as classic.
+- `ShirtStyle` (classic, babydoll, vneck, raglan, longSleeve, tank, oversized) lives on `Design`; each style's silhouette, print areas, print sizes and side-view numbers are a `StyleSpec` in `Shirty/Model/Styles/`, read through `ShirtTemplate`. Unknown style values decode as classic. Older saved designs without the field decode as classic.
 - Mockup views: front, back, left, right (`ShirtSide`, wearer's left/right). Sleeve prints are turned to follow the sleeve slope, foreshortened to suggest wrapping round the arm, and clipped to the garment outline. Side views show the sleeve face-on plus a squeezed strip of the front/back print wrapping round the torso (an approximation, not a 3D projection; that is the later 3D milestone).
 - The editor edits sleeves flat and face-on; the Preview toggle shows the oriented result.
 
