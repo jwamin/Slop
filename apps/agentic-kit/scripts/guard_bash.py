@@ -8,23 +8,33 @@ except Exception:
 
 F = re.I
 
+# `git` plus any global options, up to and including the whitespace before the subcommand.
+_V = r"""(?:"[^"]*"|'[^']*'|[^\s"']+)"""
+GIT = (r"\bgit(?:\s+(?:-[Cc]\s+" + _V
+       + r"|--(?:git-dir|work-tree|namespace)(?:=" + _V + r"|\s+" + _V + r")"
+       + r"|--config-env=" + _V
+       + r"|--exec-path(?:=" + _V + r")?"
+       + r"|--no-pager|-p|--paginate|--bare|--no-replace-objects|--literal-pathspecs"
+       + r"|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch"
+       + r"))*\s+")
+
 DENY = [
-    (r"\bgit\s+push\b[^;&|\n]*(\s--force\b|\s--force-with-lease\b|\s-f\b|\s\+\S)",
+    (GIT + r"push\b[^;&|\n]*(\s--force\b|\s--force-with-lease\b|\s-f\b|\s\+\S)",
      "force pushes are not allowed (guardrail)"),
     (r"\bgh\s+repo\s+delete\b", "deleting repositories is not allowed (guardrail)"),
     (r"\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z]+\s+)*(?:/|~)(?=[\s*/]|$)",
      "recursive delete of / or ~ is not allowed (guardrail)"),
-    (r"\bgit\s+commit\b[\s\S]*(co-authored-by:[^\n]*(claude|anthropic)|claude-session:|generated with \[?claude)",
+    (GIT + r"commit\b[\s\S]*(co-authored-by:[^\n]*(claude|anthropic)|claude-session:|generated with \[?claude)",
      "commit messages must not carry Claude attribution (guardrail)"),
     (r"\bgh\s+pr\s+(create|edit)\b[\s\S]*generated with \[?claude",
      "PR descriptions must not carry Claude attribution (guardrail)"),
 ]
 ASK = [
-    (r"\bgit\s+(push|merge|rebase)\b", "pushing, merging and rebasing need the user's explicit say-so"),
-    (r"\bgit\s+reset\s+--hard\b", "git reset --hard discards work"),
-    (r"\bgit\s+branch\s+-D\b", "force-deleting a branch needs confirmation"),
-    (r"\bgit\s+tag\s+-d\b", "deleting a tag needs confirmation"),
-    (r"\bgit\s+worktree\s+remove\b", "removing a worktree needs confirmation"),
+    (GIT + r"(push|merge|rebase)\b", "pushing, merging and rebasing need the user's explicit say-so"),
+    (GIT + r"reset\s+--hard\b", "git reset --hard discards work"),
+    (GIT + r"branch\s+(?-i:-D)\b", "force-deleting a branch needs confirmation"),
+    (GIT + r"tag\s+(?-i:-d)\b", "deleting a tag needs confirmation"),
+    (GIT + r"worktree\s+remove\b", "removing a worktree needs confirmation"),
 ]
 
 def answer(decision, reason):

@@ -22,7 +22,8 @@ What is protected, where it is enforced, and how it can be bypassed. "Layer" is 
 The guard **fails open**: if `python3` is missing or the input is unreadable it prints nothing, so normal permissions apply. A hook that fails or times out does not block by default in Claude Code.
 
 ## Known gaps
-- **Pattern matching on text.** The guard matches the command string. A command assembled from variables or encoded can evade it. Layers 3 and 4 are independent of it.
+- **Pattern matching on text.** The guard matches the command string. Command substitution, `eval`, aliases, wrapper scripts and `sh -c` with built-up strings can still evade a regex guard, as can commands assembled from variables or encoded. Layers 3 and 4 are independent of it.
+- **Git global options.** Before this fix, global options between `git` and the subcommand (for example `git -C <dir> push`) bypassed the guard. The guard now accepts `-C`, `-c`, `--git-dir`, `--work-tree`, `--namespace`, `--config-env`, `--exec-path` and the flag-only options. The project permission rules in `settings.json` are prefix matches and still miss `git -C <dir> push`; the guard is the layer that catches those.
 - **`ask` in non-interactive runs.** When nobody can answer, an `ask` is treated by Claude Code as not approved.
 - **People.** Git hooks can be skipped with `--no-verify`; settings can be edited. These guard agents, not owners.
 - **Managed policy.** Organisations can restrict which hooks run (for example `allowManagedHooksOnly`); plugin hooks may then not run. The project permission rules and git hooks still apply.
