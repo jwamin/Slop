@@ -1,0 +1,8 @@
+# Extra paths the pre-commit hook refuses to commit: one extended regex per line.
+# Matched against paths relative to the repo root. Lines starting with # are ignored.
+# Built in already: .env files, *.p12 *.pem *.key, *.mobileprovision, credentials.json
+#
+# Examples:
+# (^|/)build/
+# \.xcuserstate$
+# (^|/)xcuserdata/
