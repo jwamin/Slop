@@ -1,12 +1,14 @@
 import CoreGraphics
 
-/// Placeholder geometry (classic cut with a V neckline); tuned by its own task.
+/// Classic tee body with a V front neckline and a crew back (the builder gives a V front a crew
+/// back when `backNeckline` is nil). The body print is lowered so its top edge clears the V tip;
+/// the spec has one body placement, so the back print sits at the same height.
 enum VNeckStyle {
     static let spec = StyleSpec(
         aspectHeightOverWidth: 1.1,
         bodyPrintSize: CGSize(width: 4500, height: 5400),
         sleevePrintSize: CGSize(width: 1200, height: 1200),
-        bodyPlacement: Placement(x: 0.30, y: 0.22, width: 0.40),
+        bodyPlacement: Placement(x: 0.30, y: 0.25, width: 0.40),
         leftSleevePlacement: Placement(x: 0.05, y: 0.15, width: 0.12),
         viewerLeftSleeveFrame: Placement(x: 0.09, y: 0.175, width: 0.12),
         sleeveTiltDegrees: 47,
@@ -18,7 +20,7 @@ enum VNeckStyle {
             stripLeftX: 0.31, stripRightX: 0.60),
         showsInPicker: false,
         silhouette: SilhouetteSpec(
-            frontNeckline: .v(depth: 0.22), neckY: 0.03, neckHalfWidth: 0.12,
+            frontNeckline: .v(depth: 0.20), neckY: 0.03, neckHalfWidth: 0.12,
             shoulderTip: CGPoint(x: 0.22, y: 0.07),
             sleeve: .set(cuffOuter: CGPoint(x: 0.02, y: 0.24), cuffInner: CGPoint(x: 0.11, y: 0.35)),
             body: BodySpec(underarmY: 0.28, underarmHalfWidth: 0.28, hemY: 0.97, hemHalfWidth: 0.28)))
