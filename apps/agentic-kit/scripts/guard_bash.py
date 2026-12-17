@@ -9,13 +9,12 @@ except Exception:
 F = re.I
 
 # `git` plus any global options, up to and including the whitespace before the subcommand.
-_V = r"""(?:"[^"]*"|'[^']*'|[^\s"']+)"""
+# A value is a run of word pieces: double-quoted, single-quoted, backslash-escaped or bare.
+_V = r"""(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'\\])+"""
 GIT = (r"\bgit(?:\s+(?:-[Cc]\s+" + _V
-       + r"|--(?:git-dir|work-tree|namespace)(?:=" + _V + r"|\s+" + _V + r")"
-       + r"|--config-env=" + _V
-       + r"|--exec-path(?:=" + _V + r")?"
-       + r"|--no-pager|-p|--paginate|--bare|--no-replace-objects|--literal-pathspecs"
-       + r"|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks|--no-lazy-fetch"
+       + r"|--(?:git-dir|work-tree|namespace)\s+" + _V
+       + r"|--[a-z][a-z-]*(?:=" + _V + r")?"      # any other --long-opt[=value]
+       + r"|-p"
        + r"))*\s+")
 
 DENY = [
@@ -32,7 +31,9 @@ DENY = [
 ASK = [
     (GIT + r"(push|merge|rebase)\b", "pushing, merging and rebasing need the user's explicit say-so"),
     (GIT + r"reset\s+--hard\b", "git reset --hard discards work"),
-    (GIT + r"branch\s+(?-i:-D)\b", "force-deleting a branch needs confirmation"),
+    (GIT + r"branch\b[^;&|\n]*\s(?-i:-[a-zA-Z]*D[a-zA-Z]*)(?=\s|$)", "force-deleting a branch needs confirmation"),
+    (GIT + r"branch\b(?=[^;&|\n]*\s(?-i:--delete|-[a-z]*d[a-z]*)(?=\s|$))"
+           r"(?=[^;&|\n]*\s(?-i:--force|-[a-z]*f[a-z]*)(?=\s|$))", "force-deleting a branch needs confirmation"),
     (GIT + r"tag\s+(?-i:-d)\b", "deleting a tag needs confirmation"),
     (GIT + r"worktree\s+remove\b", "removing a worktree needs confirmation"),
 ]
