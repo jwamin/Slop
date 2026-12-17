@@ -51,3 +51,35 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 - Unit tests: Design JSON round-trip; transform normalisation; exporter output pixel dimensions and transparency.
 - Verify on an iPhone simulator first (run unit tests with an iOS Simulator destination), then macOS.
 - Manual: create design with colour + image + SVG + text on all four areas, export, open PNGs and confirm placement matches the editor; relaunch to confirm persistence; try on iPhone, iPad and Mac.
+
+## Proposed: more shirt styles (awaiting approval)
+
+Add five styles next to `classic` and `babydoll`, chosen from common neckline/sleeve/fit categories in blank-apparel guides (Vistaprint, Printful, Real Men Real Style, T-Shirt Wholesaler, COS): `vneck`, `raglan`, `longSleeve`, `tank`, `oversized`.
+
+### Findings
+1. Adding a style forces edits to `Design.swift`, `ShirtTemplate.swift` and `ShirtShape.swift` together (exhaustive switches on style), so styles cannot be added one per task in parallel until the code is refactored.
+2. **Existing risk:** `Design` decoding throws on an unknown `style` value, and `DesignRecord.design` falls back to an empty design. A device running an older build would open a design using a new style as empty, and its next edit would overwrite the saved JSON and sync the loss through CloudKit. Unknown styles must decode as `classic`; builds already installed on other devices cannot be fixed this way.
+3. No Core Data, CloudKit, pbxproj or entitlements change is needed (`style` lives inside `designJSON`; synchronized folder groups pick up new files).
+4. Some geometry is hard-coded in `ShirtMockupView` (side-view strip x positions 0.31/0.60); it moves into the per-style spec.
+
+### Design
+- **Per-style spec:** `StyleSpec` (aspect, print sizes, placements with one sleeve side mirrored, sleeve tilt, available areas, side-view numbers, `showsInPicker`) plus `SilhouetteSpec` (front/back neckline: crew/scoop/V; sleeve: set-in short/cap/long or none; body, waist, hem; dropped shoulder; seams). One path builder replaces per-style path code. Raglan seams are a separate overlay shape so fill and clip mask stay one outline. Each style's numbers live in `Shirty/Model/Styles/<Name>Style.swift`.
+- **Available areas:** `ShirtTemplate.areas(for:)` (tank: front/back only). Sleeve layers are hidden, never deleted, when switching style. The editor lists only available areas, the mockup draws no sleeves for tank, and the exporter skips unavailable areas.
+- **Picker:** text menu in `allCases` order; styles with `showsInPicker == false` stay hidden until finished.
+- Tilt values stay explicit numbers (47 and 55 today) so existing output is unchanged. Classic and babydoll output must be byte-for-byte equivalent (golden tests).
+
+### Tasks
+- **A (alone, first):** spec refactor, all enum cases with placeholder specs, available areas, mockup/exporter wiring, tolerant style decoding, golden regression tests. Touches `Design.swift`, `ShirtTemplate.swift`, `ShirtShape.swift`, `ShirtMockupView.swift`, `Exporter.swift`, new `StyleSpec.swift` and `Styles/*`, tests.
+- **B-F (parallel after A, one per style):** `vneck`, `raglan`, `longSleeve`, `tank`, `oversized`. Each touches only its `Styles/<Name>Style.swift` and its own test file; each adds four-sided mockup snapshots as attachments.
+- **G (parallel after A):** `EditorView.swift` (area picker from available areas, fallback to Front when the area disappears, style menu) plus a small pure helper `StylePickerModel.swift` with unit tests.
+- **H (tester, no edits):** full macOS suite and iOS compile check on the merged branch; export 7 styles x 4 sides for review; then update this document and the README.
+- Practical limits: at most 3 worktree builds at once; one simulator run at a time. All tasks avoid `Shirty/Shirty.entitlements`, `project.pbxproj`, the Core Data model and `Persistence.swift`.
+
+### Answers from the user
+- Only this Mac uses the CloudKit container, so no older build can wipe designs once style decoding is tolerant.
+- Raglan: seams only; two-tone (trim colour field + control) is a later task.
+- Long sleeve: tall strip print, about 1050x4500 px down the sleeve, tilted along it.
+- Add **task I** (separate, small): never save back JSON that failed to decode (`DesignRecord.design` / `EditorView`), with a test. Touches `DesignStore.swift` and `EditorView.swift`, so it runs after task G (shares `EditorView.swift`) or is merged into it.
+
+### Decided unless you object
+Text-only style menu; tank hides sleeve art with a footnote; right sleeve placement stays mirrored from the left; `ShirtTemplate.placement` stays; tank print 3600x4800; oversized print 4500x5400 (same as classic).
