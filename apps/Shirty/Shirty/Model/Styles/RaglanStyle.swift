@@ -8,9 +8,12 @@ enum RaglanStyle {
         bodyPrintSize: CGSize(width: 4500, height: 5400),
         sleevePrintSize: CGSize(width: 1200, height: 1200),
         bodyPlacement: Placement(x: 0.30, y: 0.19, width: 0.40),
-        leftSleevePlacement: Placement(x: 0.05, y: 0.19, width: 0.12),
-        viewerLeftSleeveFrame: Placement(x: 0.075, y: 0.185, width: 0.12),
-        sleeveTiltDegrees: 42,
+        leftSleevePlacement: Placement(x: 0.092, y: 0.198, width: 0.12),
+        // Centred on the sleeve (below the seam), so the foreshortened, tilted print stays inside the outline.
+        viewerLeftSleeveFrame: Placement(x: 0.092, y: 0.198, width: 0.12),
+        // On-screen angles from vertical (box aspect 1.1 included): seam 30, sleeve top edge 50,
+        // underside 45, sleeve axis about 47.
+        sleeveTiltDegrees: 47,
         side: SideSpec(
             torsoLeftX: 0.31, torsoRightX: 0.69, neckY: 0.04, neckHalfWidth: 0.10,
             shoulderY: 0.10, hemY: 0.97,
