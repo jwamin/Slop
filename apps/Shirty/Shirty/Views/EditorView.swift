@@ -48,6 +48,7 @@ struct EditorView: View {
         .onChange(of: record.isDesignUndecodable) { _, bad in
             guard !bad else { return }
             let loaded = record.design
+            history = DesignHistory()   // earlier local states must not be undoable over the reload
             if loaded != design {
                 restoring = true
                 design = loaded
@@ -68,6 +69,7 @@ struct EditorView: View {
             Button("Discard and Start Fresh", role: .destructive) {
                 record.resetDesign(to: Design(name: record.name ?? "Untitled"))
                 design = record.design
+                history = DesignHistory()
                 try? context.save()
             }
         } message: {
