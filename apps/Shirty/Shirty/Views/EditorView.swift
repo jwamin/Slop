@@ -17,6 +17,7 @@ struct EditorView: View {
     @State private var exporting = false
     @State private var history = DesignHistory()
     @State private var restoring = false
+    @State private var confirmingReset = false
 
     /// The area in use: `selectedArea`, unless the current style lacks it (covers the frame
     /// before `onChange(of: design.style)` writes the fallback back).
@@ -34,6 +35,49 @@ struct EditorView: View {
     }
 
     var body: some View {
+        Group {
+            if record.isDesignUndecodable {
+                unreadableNotice
+            } else {
+                editor
+            }
+        }
+        // If a remote change makes the record readable while the notice is showing, reload the
+        // editor state from it; otherwise the stale placeholder would overwrite the real design.
+        // `restoring` keeps that reload out of the undo history.
+        .onChange(of: record.isDesignUndecodable) { _, bad in
+            guard !bad else { return }
+            let loaded = record.design
+            history = DesignHistory()   // earlier local states must not be undoable over the reload
+            if loaded != design {
+                restoring = true
+                design = loaded
+            }
+        }
+    }
+
+    /// Shown instead of the editor so an unreadable design is never overwritten by autosave.
+    private var unreadableNotice: some View {
+        ContentUnavailableView {
+            Label("Design Unreadable", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text("This design could not be read; it was saved by a newer version of Shirty or is damaged. It has not been changed.")
+        } actions: {
+            Button("Discard and Start Fresh", role: .destructive) { confirmingReset = true }
+        }
+        .confirmationDialog("Discard the unreadable design?", isPresented: $confirmingReset) {
+            Button("Discard and Start Fresh", role: .destructive) {
+                record.resetDesign(to: Design(name: record.name ?? "Untitled"))
+                design = record.design
+                history = DesignHistory()
+                try? context.save()
+            }
+        } message: {
+            Text("The stored data will be replaced and cannot be recovered.")
+        }
+    }
+
+    private var editor: some View {
         VStack(spacing: 12) {
             if showPreview {
                 Picker("View", selection: $previewSide) {
@@ -72,8 +116,7 @@ struct EditorView: View {
         #endif
         .onChange(of: design) { old, new in
             if restoring { restoring = false } else { history.record(previous: old) }
-            record.design = new
-            try? context.save()
+            if record.save(design: new) { try? context.save() }
         }
         .toolbar {
             ToolbarItemGroup {
