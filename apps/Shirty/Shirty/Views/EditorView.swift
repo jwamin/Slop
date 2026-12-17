@@ -8,7 +8,7 @@ struct EditorView: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var record: DesignRecord
     @State private var design: Design
-    @State private var area: Area = .front
+    @State private var selectedArea: Area = .front
     @State private var selection: Layer.ID?
     @State private var showPreview = false
     @State private var previewSide: ShirtSide = .front
@@ -17,6 +17,16 @@ struct EditorView: View {
     @State private var exporting = false
     @State private var history = DesignHistory()
     @State private var restoring = false
+
+    /// The area in use: `selectedArea`, unless the current style lacks it (covers the frame
+    /// before `onChange(of: design.style)` writes the fallback back).
+    private var area: Area {
+        StylePickerModel.fallbackArea(current: selectedArea, style: design.style)
+    }
+
+    private var areaBinding: Binding<Area> {
+        Binding(get: { area }, set: { selectedArea = $0 })
+    }
 
     init(record: DesignRecord) {
         self.record = record
@@ -31,10 +41,15 @@ struct EditorView: View {
                 }
                 .pickerStyle(.segmented)
             } else {
-                Picker("Area", selection: $area) {
-                    ForEach(Area.allCases) { Text($0.title).tag($0) }
+                Picker("Area", selection: areaBinding) {
+                    ForEach(StylePickerModel.availableAreas(for: design.style)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                if let notice = StylePickerModel.hiddenAreaNotice(design: design) {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             canvas
@@ -74,7 +89,14 @@ struct EditorView: View {
             }
         }
         .sheet(isPresented: $exporting) { ExportSheet(design: design) }
-        .onChange(of: area) { selection = nil }
+        .onChange(of: selectedArea) { selection = nil }
+        .onChange(of: design.style) { _, style in
+            let fallback = StylePickerModel.fallbackArea(current: selectedArea, style: style)
+            if fallback != selectedArea {
+                selectedArea = fallback
+                selection = nil
+            }
+        }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
@@ -155,7 +177,7 @@ struct EditorView: View {
                 .accessibilityLabel("Shirt colour")
             }
             Picker("Style", selection: $design.style) {
-                ForEach(ShirtStyle.allCases) { Text($0.title).tag($0) }
+                ForEach(StylePickerModel.visibleStyles(current: design.style)) { Text($0.title).tag($0) }
             }
             .pickerStyle(.menu)
             .labelsHidden()
