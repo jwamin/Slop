@@ -59,10 +59,10 @@ The agents read these headings in your project's `AGENTS.md`. Match the text exa
 
 | Heading | Needed | Read by | Used for | If absent |
 |---|---|---|---|---|
-| Build, test, run | required | implementer, tester | build and test commands | stop and ask you |
+| Build, test, run | required | implementer, tester, designer | build and test commands | stop and ask you |
 | Rules that are easy to break | required | reviewer, implementer | project-specific pitfalls to check | reviewer reviews correctness only |
-| Shared files | required | architect | files only one task may edit at a time | treated as empty; same-file tasks are still sequenced |
-| Protected paths | required | architect, implementer, reviewer | paths agents must not edit | treated as empty, and the agent says so |
+| Shared files | required | architect, implementer, tester, reviewer, designer | files only one task may edit at a time | treated as empty; same-file tasks are still sequenced |
+| Protected paths | required | all roles | paths agents must not edit | treated as empty, and the agent says so |
 | Design | recommended | designer, ux-expert | the project's design system and icon | the plugin's `skills/ui/retrofuturism.md` |
 | Guardrails, Code map, Roles, Parallel work | recommended | all roles | orientation and workflow rules | no effect on behaviour |
 
