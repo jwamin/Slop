@@ -24,7 +24,7 @@ for a in "$@"; do
   case "$a" in
     --dry-run) dry=1 ;;
     --update) update=1 ;;
-    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "agentic-init: unknown option $a" >&2; exit 2 ;;
   esac
 done
