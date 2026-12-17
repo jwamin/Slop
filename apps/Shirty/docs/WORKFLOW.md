@@ -18,7 +18,8 @@ Long form of the "Roles", "Parallel work" and "Guardrails" sections in `AGENTS.m
 ## Enforcement
 - `.claude/settings.json`: asks before `git push/merge/rebase/reset --hard/branch -D`; denies force pushes, `gh repo delete`, destructive `rm -rf`, and edits to `Shirty/Shirty.entitlements`.
 - `.githooks/commit-msg` rejects Claude attribution. `.githooks/pre-commit` rejects `xcuserdata`, env files, keys and provisioning profiles.
-- Role tool limits in `.claude/agents/*.md`: only the implementer has Edit/Write.
+- Role tool limits in the `agentic-kit` plugin's agent files: only the implementer has Edit/Write.
+- The plugin's `PreToolUse` Bash hook (`guard-bash.sh`) denies or asks for the same risky git/rm/gh commands. It only ever restricts, fails open, and can be bypassed by unusual command forms such as `git -C <dir> push`, so `.claude/settings.json` and the git hooks remain as backup layers.
 
 ## Escalation
 Stop and ask the user for: ambiguous requirements, guardrail conflicts, anything hard to reverse, or a need for a new dependency or a shared-file change.

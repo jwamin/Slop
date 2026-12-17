@@ -26,8 +26,19 @@ Shirty is a SwiftUI t-shirt designer (iPhone/iPad primary, macOS secondary). Rea
 - SVG goes through SwiftDraw because `UIImage(data:)` cannot load SVG on iOS.
 - Platform code: keep SwiftUI shared; gate UIKit/AppKit differences behind `#if canImport(UIKit)` (see `AssetStore.swift`).
 
+## Shared files
+Edited by one task at a time (tasks needing the same one run in sequence):
+- `Shirty.xcodeproj/project.pbxproj`
+- `Shirty/Model/Design.swift`
+- `Shirty/Model/ShirtTemplate.swift`
+- `Shirty/Shirty.xcdatamodeld`
+
+## Protected paths
+Agents must not edit these (the user does, in Xcode); `.claude/settings.json` denies Edit/Write on them:
+- `Shirty/Shirty.entitlements` (iCloud container, push)
+
 ## Roles
-Defined as subagents in `.claude/agents/`. The main session is the orchestrator.
+Provided by the `agentic-kit` plugin (user scope): `agentic-kit:architect`, `agentic-kit:implementer`, `agentic-kit:tester`, `agentic-kit:reviewer`. This file supplies the project-specific rules they read. The main session is the orchestrator. The plugin is the generalised form of this workflow; its `agentic-kit:workflow` skill describes how to run it.
 
 | Role | Does | Edits files? |
 |---|---|---|
@@ -41,7 +52,7 @@ Flow: architect plan → user approves → implementers in parallel → tester �
 ## Parallel work
 - Each parallel implementer works in its own git worktree under `../Shirty-worktrees/<name>` on branch `task/<name>`.
 - The architect splits work so tasks touch disjoint files. Tasks needing the same shared file run one after another.
-- Shared files, edited by one task at a time: `Shirty.xcodeproj/project.pbxproj`, `Shirty/Model/Design.swift`, `Shirty/Model/ShirtTemplate.swift`, `Shirty/Shirty.xcdatamodeld`, `Shirty/Shirty.entitlements`.
+- See "Shared files" above for files only one task may edit at a time.
 - Every worktree builds with its own `-derivedDataPath`. Simulator runs happen one at a time.
 - Nothing merges to `main` or is pushed without the user saying so in the current session.
 
@@ -54,7 +65,7 @@ Git
 
 Scope and safety
 - Implementers edit only the files their task lists. If another file is needed, stop and report.
-- Do not change the iCloud container, signing, team ID or bundle IDs, and do not edit `Shirty/Shirty.entitlements` (denied in settings; the user does this in Xcode). Never touch CloudKit production schema.
+- Do not edit Protected paths, and do not change the iCloud container, signing, team ID or bundle IDs. Never touch CloudKit production schema.
 - No new dependency without user approval, with its licence and size stated.
 - Never kill processes you did not start. Every `xcodebuild`/simulator call has a timeout.
 
