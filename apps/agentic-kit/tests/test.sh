@@ -85,6 +85,25 @@ grep -q "my edit" AGENTS.md && ! grep -q "local tweak" .githooks/pre-commit && o
 git config core.hooksPath other; out=$("$here/bin/agentic-init"); echo "$out" | grep -q "NOTE" && [ "$(git config core.hooksPath)" = "other" ] && ok || fail "hooksPath conflict handling"
 git config core.hooksPath .githooks
 
+# agentic-init: contract-heading check on an existing AGENTS.md
+hp="$tmp/headings"; mkdir "$hp"; cd "$hp" && git init -q -b main
+printf '# X\n\n## Build, test, run\n- t\n\n## Shared files\n- a\n' > AGENTS.md
+cp AGENTS.md "$tmp/agents.orig"
+for flag in "" "--dry-run"; do
+  out=$("$here/bin/agentic-init" $flag); rc=$?
+  [ $rc -eq 0 ] && ok || fail "heading check exit status ($flag)"
+  echo "$out" | grep -q 'missing .*"## Protected paths"' && echo "$out" | grep -q 'missing .*"## Rules that are easy to break"' && ok || fail "missing headings not reported ($flag)"
+  ! echo "$out" | grep 'missing' | grep -qE 'Build, test, run|Shared files' && ok || fail "present headings reported missing ($flag)"
+  cmp -s AGENTS.md "$tmp/agents.orig" && ok || fail "AGENTS.md modified ($flag)"
+done
+fp="$tmp/freshh"; mkdir "$fp"; cd "$fp" && git init -q -b main
+out=$("$here/bin/agentic-init"); ! echo "$out" | grep -q '^missing' && ! echo "$out" | grep -q '^note' && ok || fail "fresh template flagged"
+out=$("$here/bin/agentic-init"); ! echo "$out" | grep -q '^missing' && ok || fail "template rerun flagged"
+vp="$tmp/variants"; mkdir "$vp"; cd "$vp" && git init -q -b main
+printf '### build, test, run\n# SHARED FILES\n#### protected paths\n## Rules that are easy to break\n' > AGENTS.md
+out=$("$here/bin/agentic-init" --dry-run); ! echo "$out" | grep -q '^missing' && ok || fail "case/level variants not accepted"
+cd "$proj"
+
 # --- 4. git hooks via real commits ---
 echo hi > a.txt; git add a.txt
 git commit -q -m "plain message" && ok || fail "plain commit blocked"
