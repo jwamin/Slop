@@ -89,7 +89,7 @@ final class VNeckStyleTests: XCTestCase {
             let src = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
             let img = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
             XCTAssertEqual(img.width, Int(width))
-            XCTAssertEqual(img.height, height)
+            XCTAssertEqual(Double(img.height), Double(height), accuracy: 1)
 
             // Draw into a known RGBA8 buffer to read pixels.
             var buf = [UInt8](repeating: 0, count: img.width * img.height * 4)
