@@ -92,4 +92,138 @@ final class StyleSpecTests: XCTestCase {
             XCTAssertEqual(GoldenStyle.numbers(style), Self.goldenNumbers[style.rawValue], "\(style) numbers changed")
         }
     }
+
+    // MARK: Decoding
+
+    func testUnknownStyleDecodesAsClassicAndKeepsLayers() throws {
+        var design = Design(name: "Future", style: .babydoll)
+        design.add(Layer(content: .text(TextSpec(string: "Hi"))), to: .front)
+        var json = try XCTUnwrap(String(data: JSONEncoder().encode(design), encoding: .utf8))
+        json = json.replacingOccurrences(of: "\"babydoll\"", with: "\"hoodie2030\"")
+        let decoded = try JSONDecoder().decode(Design.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.style, .classic)
+        XCTAssertEqual(decoded.name, "Future")
+        XCTAssertEqual(decoded.layers(in: .front).count, 1)
+    }
+
+    func testEveryStyleRoundTripsAndHasTitle() throws {
+        XCTAssertEqual(ShirtStyle.allCases.map(\.rawValue),
+                       ["classic", "babydoll", "vneck", "raglan", "longSleeve", "tank", "oversized"])
+        for style in ShirtStyle.allCases {
+            let data = try JSONEncoder().encode(Design(style: style))
+            XCTAssertEqual(try JSONDecoder().decode(Design.self, from: data).style, style)
+            XCTAssertFalse(style.title.isEmpty)
+        }
+        XCTAssertEqual(ShirtStyle.vneck.title, "V-Neck")
+        XCTAssertEqual(ShirtStyle.longSleeve.title, "Long Sleeve")
+    }
+
+    // MARK: Geometry for every style
+
+    func testEveryStyleGeometryIsConsistent() {
+        for style in ShirtStyle.allCases {
+            let spec = style.spec
+            let box = CGSize(width: 1000, height: 1000 * spec.aspectHeightOverWidth)
+            let bounds = CGRect(origin: .zero, size: box)
+            let rect = CGRect(origin: .zero, size: box)
+            let front = ShirtShape(style: style, side: .front).path(in: rect)
+            let back = ShirtShape(style: style, side: .back).path(in: rect)
+            XCTAssertEqual(ShirtTemplate.areas(for: style).contains(.front), true)
+            for area in ShirtTemplate.areas(for: style) {
+                let f = ShirtTemplate.frame(for: area, in: box, style: style)
+                XCTAssertTrue(bounds.contains(f), "\(style) \(area) outside box")
+                let size = ShirtTemplate.printSize(for: area, style: style)
+                XCTAssertEqual(f.width / f.height, size.width / size.height, accuracy: 0.001)
+                switch area {
+                case .front: XCTAssertTrue(front.contains(CGPoint(x: f.midX, y: f.midY)), "\(style) front centre")
+                case .back: XCTAssertTrue(back.contains(CGPoint(x: f.midX, y: f.midY)), "\(style) back centre")
+                case .leftSleeve, .rightSleeve:
+                    for slot in [SleeveSlot.viewerLeft, .viewerRight] {
+                        let sf = ShirtTemplate.sleeveFrame(for: area, slot: slot, in: box, style: style)
+                        XCTAssertTrue(bounds.contains(sf), "\(style) sleeve frame outside box")
+                        XCTAssertTrue(front.contains(CGPoint(x: sf.midX, y: sf.midY)), "\(style) \(slot) sleeve centre")
+                    }
+                }
+            }
+            XCTAssertEqual(ShirtTemplate.sleeveRotation(slot: .viewerLeft, style: style),
+                           -ShirtTemplate.sleeveRotation(slot: .viewerRight, style: style))
+            XCTAssertEqual(ShirtTemplate.sleeveRotation(slot: .viewerLeft, style: style), spec.sleeveTiltDegrees)
+        }
+    }
+
+    func testRightSleeveIsMirroredFromLeft() {
+        let box = CGSize(width: 1000, height: 1100)
+        for style in ShirtStyle.allCases {
+            let l = ShirtTemplate.frame(for: .leftSleeve, in: box, style: style)
+            let r = ShirtTemplate.frame(for: .rightSleeve, in: box, style: style)
+            XCTAssertEqual(l.minX, box.width - r.maxX, accuracy: 0.001)
+            XCTAssertEqual(l.minY, r.minY, accuracy: 0.001)
+        }
+    }
+
+    func testPickerVisibilityAndNewStyleSpecs() {
+        XCTAssertTrue(ShirtStyle.classic.spec.showsInPicker)
+        XCTAssertTrue(ShirtStyle.babydoll.spec.showsInPicker)
+        for style in [ShirtStyle.vneck, .raglan, .longSleeve, .tank, .oversized] {
+            XCTAssertFalse(style.spec.showsInPicker)
+        }
+        XCTAssertEqual(ShirtStyle.raglan.spec.silhouette.seams, [.raglan])
+        XCTAssertFalse(ShirtSeamsShape(style: .raglan, side: .front).path(in: CGRect(x: 0, y: 0, width: 100, height: 110)).isEmpty)
+        XCTAssertTrue(ShirtSeamsShape(style: .raglan, side: .left).path(in: CGRect(x: 0, y: 0, width: 100, height: 110)).isEmpty)
+        XCTAssertTrue(ShirtSeamsShape(style: .classic, side: .front).path(in: CGRect(x: 0, y: 0, width: 100, height: 110)).isEmpty)
+    }
+
+    // MARK: Builder options
+
+    private func hand(neck: Neckline = .crew, sleeve: SleeveKind) -> SilhouetteSpec {
+        SilhouetteSpec(frontNeckline: neck, neckY: 0.03, neckHalfWidth: 0.12,
+                       shoulderTip: CGPoint(x: 0.22, y: 0.07), sleeve: sleeve,
+                       body: BodySpec(underarmY: 0.28, underarmHalfWidth: 0.28, hemY: 0.97, hemHalfWidth: 0.28))
+    }
+
+    private let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    func testVNecklineCutsToDepthAndBackIsCrew() {
+        let spec = hand(neck: .v(depth: 0.30), sleeve: .set(cuffOuter: CGPoint(x: 0.02, y: 0.24), cuffInner: CGPoint(x: 0.11, y: 0.35)))
+        let front = SilhouetteBuilder.frontBackPath(spec, isBack: false, in: unit)
+        let back = SilhouetteBuilder.frontBackPath(spec, isBack: true, in: unit)
+        XCTAssertFalse(front.contains(CGPoint(x: 0.5, y: 0.30 - 0.01)))
+        XCTAssertTrue(front.contains(CGPoint(x: 0.5, y: 0.30 + 0.01)))
+        XCTAssertTrue(back.contains(CGPoint(x: 0.5, y: 0.30 - 0.01)))   // back is a crew
+    }
+
+    func testNoSleeveOmitsArmAndLongSleeveReachesCuff() {
+        let short = hand(sleeve: .set(cuffOuter: CGPoint(x: 0.02, y: 0.24), cuffInner: CGPoint(x: 0.11, y: 0.35)))
+        let none = hand(sleeve: .none(armholeDepth: 0.24))
+        let long = hand(sleeve: .set(cuffOuter: CGPoint(x: 0.02, y: 0.80), cuffInner: CGPoint(x: 0.14, y: 0.80)))
+        let sleevePoint = CGPoint(x: 0.12, y: 0.25)
+        XCTAssertTrue(SilhouetteBuilder.frontBackPath(short, isBack: false, in: unit).contains(sleevePoint))
+        XCTAssertFalse(SilhouetteBuilder.frontBackPath(none, isBack: false, in: unit).contains(sleevePoint))
+        let nearCuff = CGPoint(x: 0.09, y: 0.76)
+        XCTAssertTrue(SilhouetteBuilder.frontBackPath(long, isBack: false, in: unit).contains(nearCuff))
+        XCTAssertFalse(SilhouetteBuilder.frontBackPath(short, isBack: false, in: unit).contains(nearCuff))
+    }
+
+    // MARK: Tank availability and export
+
+    func testTankAreas() {
+        XCTAssertEqual(ShirtTemplate.areas(for: .tank), [.front, .back])
+        XCTAssertEqual(ShirtTemplate.areas(for: .classic), Area.allCases)
+        XCTAssertFalse(ShirtTemplate.isAvailable(.leftSleeve, style: .tank))
+        XCTAssertTrue(ShirtTemplate.isAvailable(.back, style: .tank))
+    }
+
+    @MainActor
+    func testTankExportSkipsSleeves() throws {
+        var design = Design(name: "T", style: .tank)
+        for area in Area.allCases { design.add(Layer(content: .text(TextSpec(string: "x"))), to: area) }
+        XCTAssertNil(Exporter.areaPNG(design: design, area: .leftSleeve))
+        XCTAssertNotNil(Exporter.areaPNG(design: design, area: .front))
+        let urls = try Exporter.exportAll(design: design)
+        XCTAssertEqual(urls.map(\.lastPathComponent).sorted(),
+                       ["T-mockup-back.png", "T-mockup-front.png", "T-mockup-left.png", "T-mockup-right.png",
+                        "T-print-back.png", "T-print-front.png"])
+        // Sleeve layers are kept, just hidden.
+        XCTAssertEqual(design.layers(in: .leftSleeve).count, 1)
+    }
 }

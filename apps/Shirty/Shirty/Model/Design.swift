@@ -16,9 +16,10 @@ enum Area: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// Garment cut. Each style has its own silhouette, print areas and print sizes.
+/// Garment cut. Each style has its own silhouette, print areas and print sizes
+/// (see `StyleSpec` and `Model/Styles/`).
 enum ShirtStyle: String, Codable, CaseIterable, Identifiable {
-    case classic, babydoll
+    case classic, babydoll, vneck, raglan, longSleeve, tank, oversized
 
     var id: String { rawValue }
 
@@ -26,7 +27,19 @@ enum ShirtStyle: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .classic: "Classic Tee"
         case .babydoll: "Babydoll"
+        case .vneck: "V-Neck"
+        case .raglan: "Raglan"
+        case .longSleeve: "Long Sleeve"
+        case .tank: "Tank"
+        case .oversized: "Oversized"
         }
+    }
+
+    /// Tolerant decoding: a style this build does not know decodes as `.classic`
+    /// so the design's layers are kept.
+    init(from decoder: Decoder) throws {
+        let raw = try? decoder.singleValueContainer().decode(String.self)
+        self = raw.flatMap(ShirtStyle.init(rawValue:)) ?? .classic
     }
 }
 
@@ -92,7 +105,7 @@ struct Design: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
         shirtColor = try c.decodeIfPresent(RGBAColor.self, forKey: .shirtColor) ?? .white
-        style = try c.decodeIfPresent(ShirtStyle.self, forKey: .style) ?? .classic
+        style = (try? c.decodeIfPresent(ShirtStyle.self, forKey: .style)) ?? .classic
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         layers = try c.decodeIfPresent([Area: [Layer]].self, forKey: .layers) ?? [:]
     }

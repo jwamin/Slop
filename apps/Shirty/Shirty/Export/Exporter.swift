@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 @MainActor
 enum Exporter {
     /// Transparent, print-resolution PNG of one area (sizes from `ShirtTemplate.printSize`).
+    /// Returns nil for an area the design's style does not have.
     static func areaPNG(design: Design, area: Area) -> Data? {
+        guard ShirtTemplate.isAvailable(area, style: design.style) else { return nil }
         let size = ShirtTemplate.printSize(for: area, style: design.style)
         let view = AreaCanvasView(design: design, area: area)
             .frame(width: size.width, height: size.height)
@@ -39,7 +41,7 @@ enum Exporter {
         for side in ShirtSide.allCases {
             try write(mockupPNG(design: design, side: side), "mockup-\(side.rawValue)")
         }
-        for area in Area.allCases where !design.layers(in: area).isEmpty {
+        for area in ShirtTemplate.areas(for: design.style) where !design.layers(in: area).isEmpty {
             try write(areaPNG(design: design, area: area), "print-\(area.rawValue)")
         }
         return urls

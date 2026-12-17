@@ -40,7 +40,7 @@ final class ShirtyTests: XCTestCase {
         for style in ShirtStyle.allCases {
             let box = CGSize(width: 1000, height: 1000 * ShirtTemplate.aspectHeightOverWidth(for: style))
             let bounds = CGRect(origin: .zero, size: box)
-            for area in Area.allCases {
+            for area in ShirtTemplate.areas(for: style) {
                 let f = ShirtTemplate.frame(for: area, in: box, style: style)
                 XCTAssertTrue(bounds.contains(f), "\(style) \(area) outside shirt box")
                 XCTAssertEqual(f.width / f.height, ShirtTemplate.aspect(for: area, style: style), accuracy: 0.001)

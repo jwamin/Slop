@@ -22,6 +22,8 @@ struct ShirtMockupView: View {
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .mask(outline)
+                ShirtSeamsShape(style: design.style, side: side)
+                    .stroke(.secondary.opacity(0.5), lineWidth: 1)
                 outline.stroke(.secondary.opacity(0.5), lineWidth: 1)
             }
         }
@@ -40,7 +42,8 @@ struct ShirtMockupView: View {
                 .position(x: f.midX, y: f.midY)
         }
         ForEach([Area.leftSleeve, .rightSleeve]) { area in
-            if let slot = ShirtTemplate.slot(for: area, side: side) {
+            if ShirtTemplate.isAvailable(area, style: design.style),
+               let slot = ShirtTemplate.slot(for: area, side: side) {
                 let f = ShirtTemplate.sleeveFrame(for: area, slot: slot, in: size, style: design.style)
                 AreaCanvasView(design: design, area: area)
                     .frame(width: f.width, height: f.height)
@@ -56,6 +59,7 @@ struct ShirtMockupView: View {
     @ViewBuilder private func sideContent(_ size: CGSize) -> some View {
         let sleeveArea: Area = side == .left ? .leftSleeve : .rightSleeve
         let sf = ShirtTemplate.sideSleeveFrame(for: sleeveArea, in: size, style: design.style)
+        let showsSleeve = ShirtTemplate.isAvailable(sleeveArea, style: design.style)
         let stripWidth = ShirtTemplate.sideStripWidth(in: size)
 
         // Front faces viewer-left when looking at the wearer's left side, and viewer-right otherwise.
@@ -67,16 +71,18 @@ struct ShirtMockupView: View {
               onViewerLeft: !frontOnViewerLeft,
               showLeadingEdge: frontOnViewerLeft)
 
-        AreaCanvasView(design: design, area: sleeveArea)
-            .frame(width: sf.width, height: sf.height)
-            .position(x: sf.midX, y: sf.midY)
+        if showsSleeve {
+            AreaCanvasView(design: design, area: sleeveArea)
+                .frame(width: sf.width, height: sf.height)
+                .position(x: sf.midX, y: sf.midY)
+        }
     }
 
     /// The part of a body print nearest the side seam, squeezed onto the torso edge.
     private func strip(area: Area, size: CGSize, width: CGFloat, onViewerLeft: Bool, showLeadingEdge: Bool) -> some View {
         let f = ShirtTemplate.frame(for: area, in: size, style: design.style)
         let squeeze = width / (ShirtTemplate.sideStripFraction * f.width)
-        let x = size.width * (onViewerLeft ? 0.31 : 0.60)
+        let x = ShirtTemplate.sideStripX(onViewerLeft: onViewerLeft, in: size, style: design.style)
         return AreaCanvasView(design: design, area: area)
             .frame(width: f.width, height: f.height)
             .scaleEffect(x: squeeze, y: 1, anchor: showLeadingEdge ? .leading : .trailing)

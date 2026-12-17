@@ -24,22 +24,27 @@ enum SleeveSlot { case viewerLeft, viewerRight }
 
 /// Geometry of the shirt and its print areas, per style. Single source of truth for
 /// the editor, mockup, export, and (later) mapping area textures onto a 3D model.
+/// The numbers live in each style's `StyleSpec` (`Shirty/Model/Styles/`).
 enum ShirtTemplate {
     /// Height / width of the shirt silhouette box.
     static func aspectHeightOverWidth(for style: ShirtStyle) -> CGFloat {
-        switch style {
-        case .classic: 1.1
-        case .babydoll: 1.0   // cropped, shorter body
-        }
+        style.spec.aspectHeightOverWidth
+    }
+
+    // MARK: Available areas
+
+    /// Areas a style can print on. Layers in other areas are kept but hidden.
+    static func areas(for style: ShirtStyle) -> [Area] { style.spec.areas }
+
+    static func isAvailable(_ area: Area, style: ShirtStyle) -> Bool {
+        style.spec.areas.contains(area)
     }
 
     /// Print resolution in pixels.
     static func printSize(for area: Area, style: ShirtStyle = .classic) -> CGSize {
-        switch (style, area) {
-        case (.classic, .front), (.classic, .back): CGSize(width: 4500, height: 5400)
-        case (.classic, _): CGSize(width: 1200, height: 1200)
-        case (.babydoll, .front), (.babydoll, .back): CGSize(width: 3600, height: 4200)
-        case (.babydoll, _): CGSize(width: 900, height: 900)   // cap sleeves
+        switch area {
+        case .front, .back: style.spec.bodyPrintSize
+        case .leftSleeve, .rightSleeve: style.spec.sleevePrintSize
         }
     }
 
@@ -51,22 +56,23 @@ enum ShirtTemplate {
 
     /// Top-left origin (normalised to shirt width/height) and width (fraction of shirt width).
     /// Height follows from the print aspect ratio.
-    private static func placement(for area: Area, style: ShirtStyle) -> (x: CGFloat, y: CGFloat, width: CGFloat) {
-        switch (style, area) {
-        case (.classic, .front), (.classic, .back): (0.30, 0.17, 0.40)
-        case (.classic, .leftSleeve): (0.05, 0.15, 0.12)
-        case (.classic, .rightSleeve): (0.83, 0.15, 0.12)
-        case (.babydoll, .front), (.babydoll, .back): (0.31, 0.18, 0.38)
-        case (.babydoll, .leftSleeve): (0.08, 0.14, 0.10)
-        case (.babydoll, .rightSleeve): (0.82, 0.14, 0.10)
+    private static func placement(for area: Area, style: ShirtStyle) -> Placement {
+        let spec = style.spec
+        switch area {
+        case .front, .back: return spec.bodyPlacement
+        case .leftSleeve: return spec.leftSleevePlacement
+        case .rightSleeve: return spec.leftSleevePlacement.mirrored
         }
+    }
+
+    private static func rect(_ p: Placement, in size: CGSize, aspect: CGFloat) -> CGRect {
+        let w = size.width * p.width
+        return CGRect(x: size.width * p.x, y: size.height * p.y, width: w, height: w / aspect)
     }
 
     /// Frame of an area inside a shirt box of the given size.
     static func frame(for area: Area, in size: CGSize, style: ShirtStyle = .classic) -> CGRect {
-        let p = placement(for: area, style: style)
-        let w = size.width * p.width
-        return CGRect(x: size.width * p.x, y: size.height * p.y, width: w, height: w / aspect(for: area, style: style))
+        rect(placement(for: area, style: style), in: size, aspect: aspect(for: area, style: style))
     }
 
     // MARK: Sleeve placement for front/back views
@@ -81,21 +87,13 @@ enum ShirtTemplate {
     }
 
     static func sleeveFrame(for area: Area, slot: SleeveSlot, in size: CGSize, style: ShirtStyle) -> CGRect {
-        let x: CGFloat, y: CGFloat, w: CGFloat
-        switch (style, slot) {
-        case (.classic, .viewerLeft): (x, y, w) = (0.09, 0.175, 0.12)
-        case (.classic, .viewerRight): (x, y, w) = (0.79, 0.175, 0.12)
-        case (.babydoll, .viewerLeft): (x, y, w) = (0.13, 0.155, 0.10)
-        case (.babydoll, .viewerRight): (x, y, w) = (0.77, 0.155, 0.10)
-        }
-        let width = size.width * w
-        return CGRect(x: size.width * x, y: size.height * y, width: width,
-                      height: width / aspect(for: area, style: style))
+        let left = style.spec.viewerLeftSleeveFrame
+        return rect(slot == .viewerLeft ? left : left.mirrored, in: size, aspect: aspect(for: area, style: style))
     }
 
     /// Degrees (clockwise) to turn a sleeve print so its "up" follows the sleeve toward the shoulder.
     static func sleeveRotation(slot: SleeveSlot, style: ShirtStyle) -> Double {
-        let tilt: Double = style == .classic ? 47 : 55   // from the silhouette's sleeve slope
+        let tilt = style.spec.sleeveTiltDegrees   // explicit per style, from the silhouette's sleeve slope
         return slot == .viewerLeft ? tilt : -tilt
     }
 
@@ -104,15 +102,20 @@ enum ShirtTemplate {
 
     // MARK: Side views
 
-    /// Sleeve print as seen face-on from the side.
+    /// Sleeve print as seen face-on from the side. `.zero` for styles without sleeves.
     static func sideSleeveFrame(for area: Area, in size: CGSize, style: ShirtStyle) -> CGRect {
-        let width = size.width * 0.17
-        return CGRect(x: size.width * 0.415, y: size.height * 0.12, width: width,
-                      height: width / aspect(for: area, style: style))
+        guard let sleeve = style.spec.side.sleeve else { return .zero }
+        return rect(sleeve.printPlacement, in: size, aspect: aspect(for: area, style: style))
     }
 
     /// Width of the strip of front/back print that wraps round to the side.
     static func sideStripWidth(in size: CGSize) -> CGFloat { size.width * 0.09 }
+
+    /// Left edge of the wrap strip on the viewer-left or viewer-right torso edge.
+    static func sideStripX(onViewerLeft: Bool, in size: CGSize, style: ShirtStyle) -> CGFloat {
+        let side = style.spec.side
+        return size.width * (onViewerLeft ? side.stripLeftX : side.stripRightX)
+    }
 
     /// Fraction of the body print shown on the wrap-around strip.
     static let sideStripFraction: CGFloat = 0.6
