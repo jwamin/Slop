@@ -1,6 +1,6 @@
 {
   "name": "agentic-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Role-based, parallel agent workflow for Claude Code: architect, implementer, tester and reviewer subagents, a git-worktree playbook, and guardrail hooks. Includes a one-command project setup.",
   "author": { "name": "Joss Manger" },
   "keywords": ["subagents", "workflow", "guardrails", "worktrees", "parallel"]
