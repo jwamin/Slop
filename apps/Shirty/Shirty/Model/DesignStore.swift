@@ -53,6 +53,15 @@ extension DesignRecord {
     }
 
     func duplicate() -> DesignRecord {
+        if loadDesign() == .undecodable {
+            // Keep the raw bytes so nothing is lost; the copy is equally unreadable and protected.
+            let copy = DesignRecord(context: managedObjectContext!)
+            copy.id = UUID()
+            copy.designJSON = designJSON
+            copy.name = (name ?? "Untitled") + " Copy"
+            copy.updatedAt = Date()
+            return copy
+        }
         var copy = design
         copy.name += " Copy"
         return DesignRecord.create(in: managedObjectContext!, design: copy)

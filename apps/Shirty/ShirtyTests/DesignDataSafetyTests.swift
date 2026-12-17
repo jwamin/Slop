@@ -80,7 +80,7 @@ final class DesignDataSafetyTests: XCTestCase {
     }
 
     @MainActor
-    func testUnknownStyleDecodesAsClassicAndKeepsLayers() throws {
+    func testUnknownStyleIsReadableNotUndecodable() throws {
         let (record, _) = makeRecord()
         var original = Design(name: "Future", style: .classic)
         original.add(Layer(content: .text(TextSpec(string: "Hi"))), to: .front)
@@ -92,5 +92,23 @@ final class DesignDataSafetyTests: XCTestCase {
         guard case .design(let d) = record.loadDesign() else { return XCTFail("should decode") }
         XCTAssertEqual(d.style, .classic)
         XCTAssertEqual(d.layers(in: .front).count, 1)
+    }
+
+    @MainActor
+    func testDuplicateOfUndecodableKeepsBytesAndStaysProtected() throws {
+        let (record, context) = makeRecord()
+        let garbage = Data("{broken".utf8)
+        record.designJSON = garbage
+        record.name = "Orig"
+        let copy = record.duplicate()
+        try context.save()
+
+        XCTAssertEqual(copy.designJSON, garbage)
+        XCTAssertEqual(copy.loadDesign(), .undecodable)
+        XCTAssertEqual(copy.name, "Orig Copy")
+        XCTAssertEqual(record.designJSON, garbage)
+        XCTAssertEqual(record.name, "Orig")
+        XCTAssertFalse(copy.save(design: Design(name: "X")))
+        XCTAssertEqual(copy.designJSON, garbage)
     }
 }

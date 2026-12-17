@@ -35,10 +35,23 @@ struct EditorView: View {
     }
 
     var body: some View {
-        if record.isDesignUndecodable {
-            unreadableNotice
-        } else {
-            editor
+        Group {
+            if record.isDesignUndecodable {
+                unreadableNotice
+            } else {
+                editor
+            }
+        }
+        // If a remote change makes the record readable while the notice is showing, reload the
+        // editor state from it; otherwise the stale placeholder would overwrite the real design.
+        // `restoring` keeps that reload out of the undo history.
+        .onChange(of: record.isDesignUndecodable) { _, bad in
+            guard !bad else { return }
+            let loaded = record.design
+            if loaded != design {
+                restoring = true
+                design = loaded
+            }
         }
     }
 
