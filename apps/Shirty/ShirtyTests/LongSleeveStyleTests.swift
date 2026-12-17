@@ -24,6 +24,7 @@ final class LongSleeveStyleTests: XCTestCase {
         return (sil.shoulderTip, CGPoint(x: 0.5 - sil.body.underarmHalfWidth, y: sil.body.underarmY), co, ci)
     }
 
+    /// Independently re-derives the angle from the spec's sleeve points (production only stores the number).
     func testTiltMatchesSleeveGeometry() throws {
         let p = try sleevePoints()
         let top = CGPoint(x: (p.tip.x + p.underarm.x) / 2, y: (p.tip.y + p.underarm.y) / 2)
@@ -52,7 +53,11 @@ final class LongSleeveStyleTests: XCTestCase {
                        CGPoint(x: f.maxX, y: f.maxY), CGPoint(x: f.minX, y: f.maxY), c]
             for p in pts {
                 let q = p.applying(t)
-                XCTAssertTrue(outline.contains(q), "\(slot) point \(q) outside silhouette")
+                // At least 4 px clear of the silhouette edge in every axis direction.
+                for (dx, dy) in [(0, 0), (4, 0), (-4, 0), (0, 4), (0, -4)] as [(CGFloat, CGFloat)] {
+                    XCTAssertTrue(outline.contains(CGPoint(x: q.x + dx, y: q.y + dy)),
+                                  "\(slot) point \(q) within 4px of silhouette edge")
+                }
             }
         }
     }
@@ -88,6 +93,16 @@ final class LongSleeveStyleTests: XCTestCase {
             XCTAssertLessThan(f.maxY, side.hemY * box.height)
         }
         XCTAssertLessThan(sl.bottomY, side.hemY)
+        // The sleeve trapezoid stays clear of the wrap strips over the body print height.
+        let leftStripEnd = side.stripLeftX + side.stripWidth
+        let body = style.spec.bodyPlacement
+        let bodyHeight = body.width * box.width / ShirtTemplate.aspect(for: .front, style: style) / box.height
+        for y in [body.y, body.y + bodyHeight] {
+            let k = (y - sl.topY) / (sl.bottomY - sl.topY)
+            let half = sl.topHalfWidth + (sl.bottomHalfWidth - sl.topHalfWidth) * k
+            XCTAssertGreaterThanOrEqual(0.5 - half, leftStripEnd - 1e-9)
+            XCTAssertLessThanOrEqual(0.5 + half, side.stripRightX + 1e-9)
+        }
     }
 
     func testSleeveAreaExportIs1050x4500() throws {
@@ -132,11 +147,30 @@ final class LongSleeveStyleTests: XCTestCase {
             for y in Int(r.minY)..<Int(r.maxY) {
                 for x in Int(r.minX)..<Int(r.maxX) {
                     let i = (y * im.w + x) * 4
-                    guard im.px[i + 3] > 200 else { continue }
+                    guard im.px[i + 3] == 255 else { continue }   // opaque: no premultiplication to undo
                     if zip(want, im.px[i..<i + 3]).contains(where: { abs(Int($0) - Int($1)) > 40 }) { return true }
                 }
             }
             return false
+        }
+        /// Rect well inside a print frame's footprint (middle of the frame), clear of the silhouette edges.
+        func core(_ f: CGRect) -> CGRect { CGRect(x: f.midX - f.width * 0.2, y: f.midY - f.height * 0.25,
+                                                  width: f.width * 0.4, height: f.height * 0.5) }
+        // Negative control: the same design without sleeve layers must show no print in the sleeve cores.
+        var bare = d
+        bare.layers[.leftSleeve] = nil
+        bare.layers[.rightSleeve] = nil
+        for side in ShirtSide.allCases {
+            let im = try pixels(try XCTUnwrap(Exporter.mockupPNG(design: bare, side: side, width: 1000)))
+            let rects: [CGRect]
+            switch side {
+            case .front, .back:
+                rects = [core(ShirtTemplate.sleeveFrame(for: .leftSleeve, slot: .viewerLeft, in: box, style: style)),
+                         core(ShirtTemplate.sleeveFrame(for: .leftSleeve, slot: .viewerRight, in: box, style: style))]
+            case .left, .right:
+                rects = [core(ShirtTemplate.sideSleeveFrame(for: .leftSleeve, in: box, style: style))]
+            }
+            for r in rects { XCTAssertFalse(differs(im, in: r), "\(side) control shows print without sleeve layers") }
         }
         for side in ShirtSide.allCases {
             let data = try XCTUnwrap(Exporter.mockupPNG(design: d, side: side, width: 1000))
@@ -151,10 +185,10 @@ final class LongSleeveStyleTests: XCTestCase {
                               "\(side) body print blank")
                 let area: Area = side == .front ? .rightSleeve : .leftSleeve   // viewer-left sleeve
                 let sf = ShirtTemplate.sleeveFrame(for: area, slot: .viewerLeft, in: box, style: style)
-                XCTAssertTrue(differs(im, in: sf.insetBy(dx: -sf.width * 0.3, dy: 0)), "\(side) sleeve print blank")
+                XCTAssertTrue(differs(im, in: core(sf)), "\(side) sleeve print blank")
             case .left, .right:
                 let area: Area = side == .left ? .leftSleeve : .rightSleeve
-                XCTAssertTrue(differs(im, in: ShirtTemplate.sideSleeveFrame(for: area, in: box, style: style)),
+                XCTAssertTrue(differs(im, in: core(ShirtTemplate.sideSleeveFrame(for: area, in: box, style: style))),
                               "\(side) sleeve print blank")
             }
             let a = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
