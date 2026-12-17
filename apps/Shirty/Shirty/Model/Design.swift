@@ -105,7 +105,7 @@ struct Design: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
         shirtColor = try c.decodeIfPresent(RGBAColor.self, forKey: .shirtColor) ?? .white
-        style = (try? c.decodeIfPresent(ShirtStyle.self, forKey: .style)) ?? .classic
+        style = try c.decodeIfPresent(ShirtStyle.self, forKey: .style) ?? .classic
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         layers = try c.decodeIfPresent([Area: [Layer]].self, forKey: .layers) ?? [:]
     }

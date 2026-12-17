@@ -26,7 +26,8 @@ enum SleeveKind: Equatable {
     /// then back to the body underarm.
     case set(cuffOuter: CGPoint, cuffInner: CGPoint)
     /// No sleeve (tank): the armhole curves from the shoulder tip down to a point
-    /// `armholeDepth` below the tip's y, on the body edge.
+    /// `armholeDepth` below the tip's y, on the body edge. `armholeDepth` wins:
+    /// `BodySpec.underarmY` is ignored for this case (keep the two equal for clarity).
     case none(armholeDepth: CGFloat)
 }
 
@@ -50,7 +51,8 @@ struct BodySpec: Equatable {
 /// Outline of the front/back silhouette, built by `SilhouetteBuilder`.
 struct SilhouetteSpec: Equatable {
     var frontNeckline: Neckline
-    /// nil = same as the front, except that a V back is a crew.
+    /// nil = same as the front, except that a V front gives a crew back. An explicit value
+    /// is always used as given.
     var backNeckline: Neckline? = nil
     /// y of the neckline's shoulder end, and its distance from the centre line.
     var neckY: CGFloat
@@ -87,6 +89,10 @@ struct SideSpec: Equatable {
     /// Left edge x of the wrap-around strips for the viewer-left and viewer-right body edges.
     var stripLeftX: CGFloat
     var stripRightX: CGFloat
+    /// Width of the wrap-around strip, as a fraction of the shirt width.
+    var stripWidth: CGFloat = 0.09
+    /// Fraction of the body print (from its side edge) squeezed onto the strip.
+    var stripFraction: CGFloat = 0.6
 }
 
 /// Everything that differs between garment styles. One file per style under `Styles/`.

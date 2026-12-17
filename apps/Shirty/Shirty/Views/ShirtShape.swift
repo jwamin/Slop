@@ -45,8 +45,14 @@ enum SilhouetteBuilder {
 
     static func frontBackPath(_ s: SilhouetteSpec, isBack: Bool, in r: CGRect) -> Path {
         let f = Frame(r: r)
-        var neckline = (isBack ? s.backNeckline : nil) ?? s.frontNeckline
-        if isBack, case .v = neckline { neckline = .crew }
+        var neckline = s.frontNeckline
+        if isBack {
+            if let explicit = s.backNeckline {
+                neckline = explicit
+            } else if case .v = neckline {
+                neckline = .crew
+            }
+        }
 
         let neckL = CGPoint(x: 0.5 - s.neckHalfWidth, y: s.neckY)
         let neckR = CGPoint(x: 0.5 + s.neckHalfWidth, y: s.neckY)

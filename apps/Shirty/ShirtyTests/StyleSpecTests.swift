@@ -226,4 +226,30 @@ final class StyleSpecTests: XCTestCase {
         // Sleeve layers are kept, just hidden.
         XCTAssertEqual(design.layers(in: .leftSleeve).count, 1)
     }
+
+    func testExplicitBackNecklineIsHonoured() {
+        var spec = hand(neck: .v(depth: 0.30), sleeve: .set(cuffOuter: CGPoint(x: 0.02, y: 0.24), cuffInner: CGPoint(x: 0.11, y: 0.35)))
+        let probe = CGPoint(x: 0.5, y: 0.30 - 0.01)
+        // nil: V front gives a crew back.
+        XCTAssertTrue(SilhouetteBuilder.frontBackPath(spec, isBack: true, in: unit).contains(probe))
+        // Explicit V back is kept.
+        spec.backNeckline = .v(depth: 0.30)
+        XCTAssertFalse(SilhouetteBuilder.frontBackPath(spec, isBack: true, in: unit).contains(probe))
+    }
+
+    func testArmholeDepthWinsOverUnderarmYForSleeveless() {
+        var spec = hand(sleeve: .none(armholeDepth: 0.24))
+        let base = SilhouetteBuilder.frontBackPath(spec, isBack: false, in: unit)
+        spec.body.underarmY = 0.45
+        XCTAssertEqual(SilhouetteBuilder.frontBackPath(spec, isBack: false, in: unit), base)
+        spec.sleeve = .none(armholeDepth: 0.40)
+        XCTAssertNotEqual(SilhouetteBuilder.frontBackPath(spec, isBack: false, in: unit), base)
+    }
+
+    func testSideStripNumbersLiveInTheSpec() {
+        for style in ShirtStyle.allCases {
+            XCTAssertEqual(ShirtTemplate.sideStripWidth(in: CGSize(width: 1000, height: 1100), style: style), 90, accuracy: 0.001)
+            XCTAssertEqual(ShirtTemplate.sideStripFraction(style: style), 0.6, accuracy: 0.0001)
+        }
+    }
 }

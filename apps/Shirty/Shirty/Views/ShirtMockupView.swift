@@ -60,7 +60,7 @@ struct ShirtMockupView: View {
         let sleeveArea: Area = side == .left ? .leftSleeve : .rightSleeve
         let sf = ShirtTemplate.sideSleeveFrame(for: sleeveArea, in: size, style: design.style)
         let showsSleeve = ShirtTemplate.isAvailable(sleeveArea, style: design.style)
-        let stripWidth = ShirtTemplate.sideStripWidth(in: size)
+        let stripWidth = ShirtTemplate.sideStripWidth(in: size, style: design.style)
 
         // Front faces viewer-left when looking at the wearer's left side, and viewer-right otherwise.
         let frontOnViewerLeft = side == .left
@@ -81,7 +81,7 @@ struct ShirtMockupView: View {
     /// The part of a body print nearest the side seam, squeezed onto the torso edge.
     private func strip(area: Area, size: CGSize, width: CGFloat, onViewerLeft: Bool, showLeadingEdge: Bool) -> some View {
         let f = ShirtTemplate.frame(for: area, in: size, style: design.style)
-        let squeeze = width / (ShirtTemplate.sideStripFraction * f.width)
+        let squeeze = width / (ShirtTemplate.sideStripFraction(style: design.style) * f.width)
         let x = ShirtTemplate.sideStripX(onViewerLeft: onViewerLeft, in: size, style: design.style)
         return AreaCanvasView(design: design, area: area)
             .frame(width: f.width, height: f.height)

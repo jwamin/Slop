@@ -109,7 +109,9 @@ enum ShirtTemplate {
     }
 
     /// Width of the strip of front/back print that wraps round to the side.
-    static func sideStripWidth(in size: CGSize) -> CGFloat { size.width * 0.09 }
+    static func sideStripWidth(in size: CGSize, style: ShirtStyle) -> CGFloat {
+        size.width * style.spec.side.stripWidth
+    }
 
     /// Left edge of the wrap strip on the viewer-left or viewer-right torso edge.
     static func sideStripX(onViewerLeft: Bool, in size: CGSize, style: ShirtStyle) -> CGFloat {
@@ -118,5 +120,5 @@ enum ShirtTemplate {
     }
 
     /// Fraction of the body print shown on the wrap-around strip.
-    static let sideStripFraction: CGFloat = 0.6
+    static func sideStripFraction(style: ShirtStyle) -> CGFloat { style.spec.side.stripFraction }
 }
