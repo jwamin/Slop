@@ -54,6 +54,11 @@ final class VNeckStyleTests: XCTestCase {
                 let angle = ShirtTemplate.sleeveRotation(slot: slot, style: .vneck) * .pi / 180
                 let corners = [CGPoint(x: f.minX, y: f.minY), CGPoint(x: f.maxX, y: f.minY),
                                CGPoint(x: f.minX, y: f.maxY), CGPoint(x: f.maxX, y: f.maxY)]
+                // The print's "up" (0, -1) rotated by the angle must point toward the body centre line
+                // (the sleeve runs up toward the shoulder), which pins the rotation sign.
+                let upX = sin(angle)
+                let towardBody = box.width / 2 - f.midX
+                XCTAssertGreaterThan(upX * towardBody, 0, "\(area) \(slot) rotation sign")
                 for c in corners {
                     let dx = (c.x - f.midX) * ShirtTemplate.sleeveForeshortening
                     let dy = c.y - f.midY
@@ -108,12 +113,13 @@ final class VNeckStyleTests: XCTestCase {
 
             if side == .front {
                 let shirtPx = px(img.width / 2 - 150, Int(Double(img.height) * 0.85))
+                XCTAssertEqual(shirtPx[3], 255, "reference shirt pixel not opaque")
                 let frame = ShirtTemplate.frame(for: .front, in: CGSize(width: img.width, height: img.height), style: .vneck)
                 var differs = false
                 for y in Int(frame.minY)..<Int(frame.maxY) where !differs {
                     for x in Int(frame.minX)..<Int(frame.maxX) {
                         let p = px(x, y)
-                        if abs(p[0] - shirtPx[0]) + abs(p[1] - shirtPx[1]) + abs(p[2] - shirtPx[2]) > 60 { differs = true; break }
+                        if p[3] == 255, abs(p[0] - shirtPx[0]) + abs(p[1] - shirtPx[1]) + abs(p[2] - shirtPx[2]) > 60 { differs = true; break }
                     }
                 }
                 XCTAssertTrue(differs, "front print area is blank")
