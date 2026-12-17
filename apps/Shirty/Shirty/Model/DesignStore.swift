@@ -1,19 +1,47 @@
 import CoreData
 
+enum DesignLoadResult: Equatable {
+    case design(Design)
+    case empty
+    case undecodable
+}
+
 extension DesignRecord {
-    /// Decoded design; empty `Design` if nothing stored or data is corrupt.
+    /// Decoded design; an empty `Design` if nothing is stored or the data cannot be read.
+    /// Writing is ignored while the stored JSON is undecodable (see `loadDesign()`); use
+    /// `resetDesign(to:)` to deliberately replace it.
     var design: Design {
         get {
-            guard let designJSON, let d = try? JSONDecoder().decode(Design.self, from: designJSON) else {
-                return Design(name: name ?? "Untitled")
-            }
-            return d
+            if case .design(let d) = loadDesign() { return d }
+            return Design(name: name ?? "Untitled")
         }
-        set {
-            designJSON = try? JSONEncoder().encode(newValue)
-            name = newValue.name
-            updatedAt = Date()
-        }
+        set { _ = save(design: newValue) }
+    }
+
+    /// Distinguishes "nothing stored yet" from "stored but unreadable".
+    func loadDesign() -> DesignLoadResult {
+        guard let designJSON, !designJSON.isEmpty else { return .empty }
+        guard let d = try? JSONDecoder().decode(Design.self, from: designJSON) else { return .undecodable }
+        return .design(d)
+    }
+
+    var isDesignUndecodable: Bool { loadDesign() == .undecodable }
+
+    /// Stores `design`. Refuses (returns false, touching nothing) if existing JSON is undecodable.
+    @discardableResult
+    func save(design newValue: Design) -> Bool {
+        guard !isDesignUndecodable else { return false }
+        write(newValue)
+        return true
+    }
+
+    /// Explicitly discards unreadable stored data and stores `design` instead.
+    func resetDesign(to newValue: Design = Design()) { write(newValue) }
+
+    private func write(_ newValue: Design) {
+        designJSON = try? JSONEncoder().encode(newValue)
+        name = newValue.name
+        updatedAt = Date()
     }
 
     @discardableResult
