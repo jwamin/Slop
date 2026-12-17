@@ -25,3 +25,6 @@ Spawn `agentic-kit:reviewer` per branch. It returns a verdict and ranked finding
 Report per task: branch, commits, test results, what was and was not verified, review verdict. **Do not merge, push, or delete worktrees**; the user decides. Mention the commands for the user to merge (`git merge task/<name>`) and clean up (`git worktree remove ...`).
 
 Escalate to the user instead of improvising when a requirement is ambiguous, a guardrail blocks the task, or a change would be hard to reverse.
+
+
+If a section of the project's AGENTS.md is missing, tell the user and have each subagent apply its fallback: missing Protected paths or Shared files are treated as empty and reported (tasks touching the same file are still sequenced), and missing build/test commands mean stop and ask, never guess. If there is no AGENTS.md, suggest `/agentic-kit:init`.

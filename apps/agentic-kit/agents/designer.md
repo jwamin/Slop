@@ -17,3 +17,6 @@ Your own loop (max 3 passes, then report what is left):
 Icon: it must be recognisable at the smallest required size, use palette colours, and be one bold shape or letterform on a colour block. Create or update it only if the task says to; keep source and exported sizes together.
 
 Rules: edit only the files the task lists; never touch Protected paths, signing or dependencies; no push or merge; commit small with no Claude attribution lines. Finish with: files changed, tokens added or changed, screenshots or the reason there are none, checklist result per item, open questions.
+
+
+If a section of AGENTS.md is missing: no "Design" section means use `skills/ui/retrofuturism.md`; no Protected paths means treat as empty and say so in your report; no build/test commands means stop and ask, never guess a command. If there is no AGENTS.md at all, say so and suggest `/agentic-kit:init`.

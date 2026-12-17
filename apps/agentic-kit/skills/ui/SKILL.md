@@ -22,3 +22,6 @@ Spawn `agentic-kit:tester`, then `agentic-kit:reviewer`, exactly as in `/agentic
 Report per task: branch, commits, rounds used, UX verdict and unresolved minors, checklist result, tests, screenshots, and what was not verified. State whether the app now has a design system and an icon. **Do not merge, push or delete worktrees.**
 
 Escalate to the user for taste decisions that change the palette or icon concept, when a requirement is ambiguous, or when a change would be hard to reverse.
+
+
+If a section of the project's AGENTS.md is missing, tell the user and have each subagent apply its fallback: missing Protected paths or Shared files are treated as empty and reported (tasks touching the same file are still sequenced), and missing build/test commands mean stop and ask, never guess. A missing Design section means use `skills/ui/retrofuturism.md`. If there is no AGENTS.md, suggest `/agentic-kit:init`.
