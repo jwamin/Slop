@@ -1,0 +1,23 @@
+#!/bin/sh
+# Reject files that must never be committed. Extra extended-regex patterns (one per line,
+# '#' comments allowed) can be added in <repo root>/agentic.deny-paths.
+root=$(git rev-parse --show-toplevel) || exit 1
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+
+bad=$(printf '%s\n' "$staged" | grep -E '(^|/)\.env(\.|$)|\.(p12|pem|key|mobileprovision|provisionprofile)$|credentials\.json$')
+if [ -f "$root/agentic.deny-paths" ]; then
+  pf=$(mktemp) || exit 1
+  grep -vE '^[[:space:]]*(#|$)' "$root/agentic.deny-paths" > "$pf" || true
+  if [ -s "$pf" ]; then
+    extra=$(printf '%s\n' "$staged" | grep -E -f "$pf" || true)
+    [ -n "$extra" ] && bad=$(printf '%s\n%s' "$bad" "$extra")
+  fi
+  rm -f "$pf"
+fi
+bad=$(printf '%s\n' "$bad" | sed '/^$/d' | sort -u)
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing to commit these files (see agentic AGENTS.base.md):" >&2
+  printf '%s\n' "$bad" >&2
+  exit 1
+fi
