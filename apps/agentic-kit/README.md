@@ -68,6 +68,20 @@ The agents read these headings in your project's `AGENTS.md`. Match the text exa
 
 With no `AGENTS.md` at all, the agents suggest running `/agentic-kit:init`.
 
+## Updating a project that already uses the kit
+
+The plugin updates in one command; the files copied into each project do not, so an update has an automatic half and a manual half.
+
+1. **Update the plugin** (once per machine): `claude plugin update agentic-kit@agentic-kit`, then restart Claude Code. This updates the agents, skills, guard hook and `agentic-init`. No project changes yet.
+2. **Refresh the project's files**, from the project root: `agentic-init --dry-run`, then `agentic-init --update`. It replaces `.githooks/commit-msg` and `pre-commit` with the kit's current versions (if you customised them it prints `differs` and keeps yours), adds any missing permission rules to `.claude/settings.json` and keeps yours, and never overwrites `AGENTS.md`, `CLAUDE.md` or `agentic.deny-paths`.
+3. **Bring `AGENTS.md` up to date by hand.** `agentic-init` reports missing headings (see [AGENTS.md contract](#agentsmd-contract)); `/agentic-kit:init` offers to append them. UI projects should also add the Design section and the designer/ux-expert rows from `template/AGENTS.md`. Do not rename the headings.
+4. **Remove duplicate agents**: if the project has its own `.claude/agents/<role>.md` with the same name as a plugin agent, remove or rename it so only one set exists. Check with `/agents`.
+5. **Commit on a new branch** and open a PR.
+
+Check: a second `agentic-init` run prints only `ok` lines, `/agents` shows no duplicates, and `git config core.hooksPath` prints `.githooks`.
+
+Known gaps: updating `AGENTS.md` and `CLAUDE.md` is manual ([#11](https://github.com/jwamin/agentic-kit/issues/11)), and projects do not record which kit version set them up ([#12](https://github.com/jwamin/agentic-kit/issues/12)).
+
 ## Use it
 
 Ask for a change and invoke the playbook, for example:
