@@ -11,6 +11,7 @@ Orchestrate the change below using the agentic-kit roles. You are the orchestrat
 For each task: `git worktree add ../<project>-worktrees/<name> -b task/<name>`, then `git -C ../<project>-worktrees/<name> submodule update --init` only if the project uses submodules.
 
 ## 3. Implement
+- If a task changes how the app looks or feels, or the app has no design system or icon, run that task through `/agentic-kit:ui` instead (designer and ux-expert loops), then continue at step 4.
 - Spawn one `agentic-kit:implementer` per task, in parallel only where the tasks' file lists are disjoint. Tasks sharing a Shared file run sequentially.
 - Give each: its worktree path, branch, the task text, its file list, and the test command to run with its own build directory.
 

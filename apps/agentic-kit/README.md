@@ -2,8 +2,9 @@
 
 A Claude Code plugin that gives any project a role-based, parallel agent workflow with guardrails.
 
-- **Four subagents:** `architect` (plans), `implementer` (builds one scoped task in its own git worktree), `tester` (builds and tests, never fixes), `reviewer` (reviews a diff, never edits).
+- **Six subagents:** `architect` (plans), `implementer` (builds one scoped task in its own git worktree), `tester` (builds and tests, never fixes), `reviewer` (reviews a diff, never edits), `designer` (design system, icon and UI changes in the retrofuturism house style) and `ux-expert` (audits UI, read-only).
 - **A playbook skill:** `/agentic-kit:workflow` walks Claude through plan → approve → parallel implementers → test → review → hand over to you.
+- **A UI skill:** `/agentic-kit:ui` runs designer ↔ ux-expert loops (max 3 rounds) before the normal test and review steps. Every app gets one design system and an icon; see `skills/ui/retrofuturism.md`.
 - **Guardrails:** a hook that blocks or asks on dangerous git/shell commands, permission rules, and git hooks that keep Claude attribution and secrets out of commits.
 - **One-command setup:** `/agentic-kit:init` (or `agentic-init`) adds `AGENTS.md`, `CLAUDE.md`, permission rules and git hooks to a project.
 
@@ -83,7 +84,9 @@ You can also call any role directly, e.g. `@agent-agentic-kit:reviewer review my
 ```
 .claude-plugin/plugin.json        plugin manifest
 .claude-plugin/marketplace.json   makes this repo installable as a marketplace
-agents/                           architect, implementer, tester, reviewer
+agents/                           architect, implementer, tester, reviewer, designer, ux-expert
+skills/ui/SKILL.md                /agentic-kit:ui designer/UX loop
+skills/ui/retrofuturism.md        house style, design system minimum, icon and checklist
 skills/workflow/SKILL.md          /agentic-kit:workflow playbook
 skills/init/SKILL.md              /agentic-kit:init setup
 hooks/hooks.json                  registers the Bash guard (PreToolUse)
