@@ -32,9 +32,14 @@ struct EditorView: View {
                 .pickerStyle(.segmented)
             } else {
                 Picker("Area", selection: $area) {
-                    ForEach(Area.allCases) { Text($0.title).tag($0) }
+                    ForEach(StylePickerModel.availableAreas(for: design.style)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                if let notice = StylePickerModel.hiddenAreaNotice(design: design) {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             canvas
@@ -75,6 +80,13 @@ struct EditorView: View {
         }
         .sheet(isPresented: $exporting) { ExportSheet(design: design) }
         .onChange(of: area) { selection = nil }
+        .onChange(of: design.style) { _, style in
+            let fallback = StylePickerModel.fallbackArea(current: area, style: style)
+            if fallback != area {
+                area = fallback
+                selection = nil
+            }
+        }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
@@ -155,7 +167,7 @@ struct EditorView: View {
                 .accessibilityLabel("Shirt colour")
             }
             Picker("Style", selection: $design.style) {
-                ForEach(ShirtStyle.allCases) { Text($0.title).tag($0) }
+                ForEach(StylePickerModel.visibleStyles(current: design.style)) { Text($0.title).tag($0) }
             }
             .pickerStyle(.menu)
             .labelsHidden()

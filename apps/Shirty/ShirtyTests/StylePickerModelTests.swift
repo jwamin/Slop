@@ -1,0 +1,37 @@
+import XCTest
+@testable import Shirty
+
+final class StylePickerModelTests: XCTestCase {
+    func testFallbackArea() {
+        XCTAssertEqual(StylePickerModel.fallbackArea(current: .leftSleeve, style: .tank), .front)
+        XCTAssertEqual(StylePickerModel.fallbackArea(current: .leftSleeve, style: .classic), .leftSleeve)
+    }
+
+    func testAvailableAreas() {
+        XCTAssertEqual(Set(StylePickerModel.availableAreas(for: .classic)), Set(Area.allCases))
+        XCTAssertEqual(StylePickerModel.availableAreas(for: .tank), [.front, .back])
+    }
+
+    func testVisibleStyles() {
+        let visible = StylePickerModel.visibleStyles(current: .classic)
+        XCTAssertEqual(visible, ShirtStyle.allCases.filter { $0.spec.showsInPicker })
+        let withHidden = StylePickerModel.visibleStyles(current: .tank)
+        XCTAssertTrue(withHidden.contains(.tank))
+        XCTAssertEqual(withHidden, ShirtStyle.allCases.filter { $0.spec.showsInPicker || $0 == .tank })
+    }
+
+    func testHiddenAreaNotice() {
+        var design = Design()
+        design.style = .classic
+        design.add(Layer(content: .text(TextSpec(string: "x"))), to: .leftSleeve)
+        XCTAssertNil(StylePickerModel.hiddenAreaNotice(design: design))
+        design.style = .tank
+        let notice = StylePickerModel.hiddenAreaNotice(design: design)
+        XCTAssertNotNil(notice)
+        XCTAssertTrue(notice?.contains("Tank") == true)
+        XCTAssertTrue(notice?.contains("Left Sleeve") == true)
+        var empty = Design()
+        empty.style = .tank
+        XCTAssertNil(StylePickerModel.hiddenAreaNotice(design: empty))
+    }
+}
