@@ -9,7 +9,7 @@ Pick a shirt colour, then add images, logos, SVGs and lettering to the **front**
 ## Features (v1 goals)
 
 - Shirt colour: preset swatches and a colour picker
-- Shirt styles: classic tee and babydoll
+- Shirt styles: classic tee, babydoll, V-neck, raglan, long sleeve, tank top and oversized (dropped shoulder); tank tops have front and back print areas only
 - Four print areas: front, back, left sleeve, right sleeve (sleeve art follows the sleeve and is clipped to the garment)
 - Previews from the front, back, left and right
 - Layers: text, images, SVGs, with move / scale / rotate / opacity / reorder

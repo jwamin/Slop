@@ -52,7 +52,7 @@ Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github
 - Verify on an iPhone simulator first (run unit tests with an iOS Simulator destination), then macOS.
 - Manual: create design with colour + image + SVG + text on all four areas, export, open PNGs and confirm placement matches the editor; relaunch to confirm persistence; try on iPhone, iPad and Mac.
 
-## Proposed: more shirt styles (awaiting approval)
+## More shirt styles (implemented on `integration/styles`, awaiting merge)
 
 Add five styles next to `classic` and `babydoll`, chosen from common neckline/sleeve/fit categories in blank-apparel guides (Vistaprint, Printful, Real Men Real Style, T-Shirt Wholesaler, COS): `vneck`, `raglan`, `longSleeve`, `tank`, `oversized`.
 
@@ -68,11 +68,11 @@ Add five styles next to `classic` and `babydoll`, chosen from common neckline/sl
 - **Picker:** text menu in `allCases` order; styles with `showsInPicker == false` stay hidden until finished.
 - Tilt values stay explicit numbers (47 and 55 today) so existing output is unchanged. Classic and babydoll output must be byte-for-byte equivalent (golden tests).
 
-### Tasks
+### Tasks (all done and reviewed individually)
 - **A (alone, first):** spec refactor, all enum cases with placeholder specs, available areas, mockup/exporter wiring, tolerant style decoding, golden regression tests. Touches `Design.swift`, `ShirtTemplate.swift`, `ShirtShape.swift`, `ShirtMockupView.swift`, `Exporter.swift`, new `StyleSpec.swift` and `Styles/*`, tests.
 - **B-F (parallel after A, one per style):** `vneck`, `raglan`, `longSleeve`, `tank`, `oversized`. Each touches only its `Styles/<Name>Style.swift` and its own test file; each adds four-sided mockup snapshots as attachments.
 - **G (parallel after A):** `EditorView.swift` (area picker from available areas, fallback to Front when the area disappears, style menu) plus a small pure helper `StylePickerModel.swift` with unit tests.
-- **H (tester, no edits):** full macOS suite and iOS compile check on the merged branch; export 7 styles x 4 sides for review; then update this document and the README.
+- **H (integration):** merge B-G and I, flip `showsInPicker` for the five new styles, add `StyleMatrixTests` (7 styles x 4 sides), run the full macOS suite and the iOS compile check.
 - Practical limits: at most 3 worktree builds at once; one simulator run at a time. All tasks avoid `Shirty/Shirty.entitlements`, `project.pbxproj`, the Core Data model and `Persistence.swift`.
 
 ### Answers from the user
@@ -83,3 +83,18 @@ Add five styles next to `classic` and `babydoll`, chosen from common neckline/sl
 
 ### Decided unless you object
 Text-only style menu; tank hides sleeve art with a footnote; right sleeve placement stays mirrored from the left; `ShirtTemplate.placement` stays; tank print 3600x4800; oversized print 4500x5400 (same as classic).
+
+### Result
+Branches (all reviewed, merged without conflicts into `integration/styles`): `task/style-spec` (A), `task/style-vneck` (B), `task/style-raglan` (C), `task/style-longsleeve` (D), `task/style-tank` (E), `task/style-oversized` (F), `task/editor-styles` (G), `task/data-safety` (I). Integration commit adds the picker flip and `StyleMatrixTests`.
+- macOS: full suite passes (86 tests). iOS: compile check only; **iOS tests and the iOS simulator have not been run**. The editor UI (area picker, style menu, hidden-area footnote, unreadable-design notice) and all visuals were judged from rendered snapshots, not on a device.
+- Final style numbers live in `Shirty/Model/Styles/*Style.swift`; each file documents its tilt arithmetic.
+- Data safety (task I): a design whose stored JSON cannot be decoded is never overwritten. The editor shows a notice with a confirmed "Discard and Start Fresh"; duplicating such a record copies the raw bytes; reloading after the record becomes readable resets undo history.
+
+### Known limitations and follow-ups
+- Home screen still shows an unreadable design as a blank shirt with an unconfirmed Delete (small `HomeView` task).
+- A design saved by a newer build with an unknown style opens as classic here, and the first edit writes `classic` back (accepted; builds on other devices cannot be fixed).
+- Raglan seams are a thin hairline, easy to miss at thumbnail size; stroke weight/colour is not in the spec (shared `ShirtShape`/`ShirtMockupView` change).
+- Tank armholes are real but shallow (fixed bow in `SilhouetteBuilder`); the tank back neck is only slightly shallower than the front (fixed neck depths).
+- V-neck and tank share one body print placement for front and back, so the V-neck back print sits as low as the front.
+- Hardening ideas from reviews: test for the sleeve-availability gate in `ShirtMockupView`; long-sleeve side trapezoid clears the wrap strips by only about 1 px (assert 0.003); oversized tilt test tolerance 3 deg could be 1 deg and its armhole line choice documented; `isDesignUndecodable` decodes the JSON on every body evaluation; an already-readable record changed remotely while the editor is open is not reloaded (pre-existing).
+- Two-tone raglan (trim colour) and the 3D preview milestone are not started.
