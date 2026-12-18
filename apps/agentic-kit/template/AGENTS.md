@@ -1,6 +1,7 @@
 # <Project> – agent instructions
 
 > Created by `agentic-kit`. The workflow rules below are yours to edit. Fill in every TODO.
+> The agents read the sections "Build, test, run", "Design", "Rules that are easy to break", "Shared files" and "Protected paths" by name, so do not rename them.
 
 ## Build, test, run
 - TODO: the exact commands agents must use to build and test, each with a timeout.
@@ -20,6 +21,11 @@ Edited by one task at a time, never in parallel:
 Agents must not edit these. Also add `Edit(...)` and `Write(...)` entries under `permissions.deny` in `.claude/settings.json`:
 - TODO: e.g. signing/entitlements, credentials, production config.
 
+## Design
+House style is retrofuturism: bright flat colour blocks, very large type, consistent proportions, fun. Rule: every app has one design system (tokens plus `DESIGN.md`) and a suitable icon; UI code uses tokens, never one-off values. Details and checklist: `skills/ui/retrofuturism.md` in the agentic-kit plugin.
+- Design tokens file: TODO
+- Icon source: TODO
+
 ## Roles
 Subagents provided by the `agentic-kit` plugin (invoke as `agentic-kit:<role>`). The main session is the orchestrator.
 
@@ -29,8 +35,10 @@ Subagents provided by the `agentic-kit` plugin (invoke as `agentic-kit:<role>`).
 | implementer | Builds one scoped task with tests, in its own worktree | Yes, only its task's files |
 | tester | Builds, runs tests, reports exact results | No |
 | reviewer | Reviews a diff for bugs and rule violations, gives a verdict | No |
+| designer | Owns the design system and icon, applies UI changes in the house style, iterates on its own checklist | Yes, only its task's files |
+| ux-expert | Audits UI for flow, accessibility, hierarchy, copy and consistency; re-audits after fixes | No |
 
-Flow: architect plan → user approves → implementers in parallel → tester → reviewer → user merges. A failing tester or reviewer sends the task back to its implementer. The `/agentic-kit:workflow` skill has the step-by-step playbook.
+Flow: architect plan → user approves → implementers in parallel → tester → reviewer → user merges. A failing tester or reviewer sends the task back to its implementer. UI tasks add a loop: designer ↔ ux-expert (max 3 rounds), then tester and reviewer. The `/agentic-kit:workflow` skill has the step-by-step playbook and `/agentic-kit:ui` the UI loop.
 
 ## Parallel work
 - Each parallel implementer works in its own git worktree (`../<project>-worktrees/<name>`) on branch `task/<name>`.

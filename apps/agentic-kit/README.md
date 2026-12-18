@@ -2,8 +2,9 @@
 
 A Claude Code plugin that gives any project a role-based, parallel agent workflow with guardrails.
 
-- **Four subagents:** `architect` (plans), `implementer` (builds one scoped task in its own git worktree), `tester` (builds and tests, never fixes), `reviewer` (reviews a diff, never edits).
+- **Six subagents:** `architect` (plans), `implementer` (builds one scoped task in its own git worktree), `tester` (builds and tests, never fixes), `reviewer` (reviews a diff, never edits), `designer` (design system, icon and UI changes in the retrofuturism house style) and `ux-expert` (audits UI, read-only).
 - **A playbook skill:** `/agentic-kit:workflow` walks Claude through plan → approve → parallel implementers → test → review → hand over to you.
+- **A UI skill:** `/agentic-kit:ui` runs designer ↔ ux-expert loops (max 3 rounds) before the normal test and review steps. Every app gets one design system and an icon; see `skills/ui/retrofuturism.md`.
 - **Guardrails:** a hook that blocks or asks on dangerous git/shell commands, permission rules, and git hooks that keep Claude attribution and secrets out of commits.
 - **One-command setup:** `/agentic-kit:init` (or `agentic-init`) adds `AGENTS.md`, `CLAUDE.md`, permission rules and git hooks to a project.
 
@@ -48,7 +49,38 @@ Claude runs `agentic-init`, shows what it changed, and fills in the `TODO`s in `
 
 It is idempotent and never deletes anything. Commit the results so teammates get the same guardrails. In a fresh clone, run `git config core.hooksPath .githooks` once (git does not store that setting).
 
+Already have `.claude/agents/{architect,implementer,tester,reviewer}.md` (or `designer.md`, `ux-expert.md`)? Project agents override plugin agents of the same name, so after adopting the plugin remove or rename your copies so only one set exists, then check with `/agents`.
+
 Then, in `AGENTS.md`, fill in: build/test commands (with timeouts), code map, rules that are easy to break, **Shared files** (edited by one task at a time) and **Protected paths** (agents must not edit them; also add `Edit(...)` and `Write(...)` deny rules for them to `.claude/settings.json`).
+
+## AGENTS.md contract
+
+The agents read these headings in your project's `AGENTS.md`. Match the text exactly (case-insensitive, any heading level) and do not rename them. `agentic-init` reports each missing heading (required ones as `missing`, recommended ones as `note`), never overwrites your file, and `/agentic-kit:init` offers to append missing sections with your agreement.
+
+| Heading | Needed | Read by | Used for | If absent |
+|---|---|---|---|---|
+| Build, test, run | required | implementer, tester, designer | build and test commands | stop and ask you |
+| Rules that are easy to break | required | reviewer, implementer | project-specific pitfalls to check | reviewer reviews correctness only |
+| Shared files | required | architect, implementer, tester, reviewer, designer | files only one task may edit at a time | treated as empty; same-file tasks are still sequenced |
+| Protected paths | required | all roles | paths agents must not edit | treated as empty, and the agent says so |
+| Design | recommended | designer, ux-expert | the project's design system and icon | the plugin's `skills/ui/retrofuturism.md` |
+| Guardrails, Code map, Roles, Parallel work | recommended | all roles | orientation and workflow rules | no effect on behaviour |
+
+With no `AGENTS.md` at all, the agents suggest running `/agentic-kit:init`.
+
+## Updating a project that already uses the kit
+
+The plugin updates in one command; the files copied into each project do not, so an update has an automatic half and a manual half.
+
+1. **Update the plugin** (once per machine): `claude plugin update agentic-kit@agentic-kit`, then restart Claude Code. This updates the agents, skills, guard hook and `agentic-init`. No project changes yet.
+2. **Refresh the project's files**, from the project root: `agentic-init --dry-run`, then `agentic-init --update`. It replaces `.githooks/commit-msg` and `pre-commit` with the kit's current versions (if you customised them it prints `differs` and keeps yours), adds any missing permission rules to `.claude/settings.json` and keeps yours, and never overwrites `AGENTS.md`, `CLAUDE.md` or `agentic.deny-paths`.
+3. **Bring `AGENTS.md` up to date by hand.** `agentic-init` reports missing headings (see [AGENTS.md contract](#agentsmd-contract)); `/agentic-kit:init` offers to append them. UI projects should also add the Design section and the designer/ux-expert rows from `template/AGENTS.md`. Do not rename the headings.
+4. **Remove duplicate agents**: if the project has its own `.claude/agents/<role>.md` with the same name as a plugin agent, remove or rename it so only one set exists. Check with `/agents`.
+5. **Commit on a new branch** and open a PR.
+
+Check: a second `agentic-init` run prints only `ok` lines, `/agents` shows no duplicates, and `git config core.hooksPath` prints `.githooks`.
+
+Known gaps: updating `AGENTS.md` and `CLAUDE.md` is manual ([#11](https://github.com/jwamin/agentic-kit/issues/11)), and projects do not record which kit version set them up ([#12](https://github.com/jwamin/agentic-kit/issues/12)).
 
 ## Use it
 
@@ -83,7 +115,9 @@ You can also call any role directly, e.g. `@agent-agentic-kit:reviewer review my
 ```
 .claude-plugin/plugin.json        plugin manifest
 .claude-plugin/marketplace.json   makes this repo installable as a marketplace
-agents/                           architect, implementer, tester, reviewer
+agents/                           architect, implementer, tester, reviewer, designer, ux-expert
+skills/ui/SKILL.md                /agentic-kit:ui designer/UX loop
+skills/ui/retrofuturism.md        house style, design system minimum, icon and checklist
 skills/workflow/SKILL.md          /agentic-kit:workflow playbook
 skills/init/SKILL.md              /agentic-kit:init setup
 hooks/hooks.json                  registers the Bash guard (PreToolUse)
@@ -95,7 +129,7 @@ docs/                             architecture and guardrail reference
 ```
 
 ## Testing
-`tests/test.sh` validates the plugin with `claude plugin validate`, checks 21 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict) in a scratch repo, and makes real commits to check the git hooks. It needs no network.
+`tests/test.sh` validates the plugin with `claude plugin validate`, checks 64 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, and makes real commits to check the git hooks. It needs no network.
 
 The guard was also checked end to end once, with `claude --plugin-dir`: a real Claude Code run attempting a commit with an attribution trailer was blocked by the hook with the guard's message.
 
@@ -109,7 +143,7 @@ The guard was also checked end to end once, with `claude --plugin-dir`: a real C
 ## Limits
 - The plugin cannot ship permission rules or an always-on `CLAUDE.md`; that is why the template and `agentic-init` exist.
 - Hooks and rules guard agents. A person can bypass them (`git commit --no-verify`, editing settings).
-- The guard matches command text with regular expressions; a determined or obfuscated command (for example built from variables) can slip past it. The project's permission rules and the git hooks are separate layers.
+- The guard matches command text with regular expressions. It sees through git global options (`-C`, `-c`, `--git-dir`, `--no-pager`, any `--long-option`), but quoting the command name, backslash-newline continuations, inline aliases, `eval`, command substitution and wrapper scripts still evade it; see [docs/GUARDRAILS.md](docs/GUARDRAILS.md). The project's permission rules and the git hooks are separate layers.
 - No licence has been chosen yet; add a `LICENSE` file (or an SPDX `license` in `plugin.json`) before sharing the repo. `claude plugin validate --profile directory` fails without one, which only matters if you submit it to the public plugin directory.
 - `bin/agentic-init` works in Claude Code but claude.ai does not accept plugins with a `bin/` folder; run `scripts`-style by path there if you ever need that.
 

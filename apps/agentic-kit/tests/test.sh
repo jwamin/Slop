@@ -45,6 +45,50 @@ expect ask  "git reset --hard HEAD~1"
 expect ask  "git branch -D old"
 expect ask  "git tag -d v1"
 expect ask  "git worktree remove ../wt"
+expect deny "git -C /x push --force origin main"
+expect deny "git -c core.x=y push -f origin main"
+expect deny "git -C /x commit -m 'x' -m 'Co-Authored-By: Claude <a@b>'"
+expect deny "git --git-dir=/x/.git --work-tree=/x push --force"
+expect deny "git -C \"/path with space\" push -f"
+expect ask  "git -C /x push origin main"
+expect ask  "git --no-pager push origin main"
+expect ask  "git -C /x reset --hard HEAD~1"
+expect ask  "git -C /x branch -D old"
+expect ask  "git --git-dir /x/.git merge main"
+expect ask  "git -C ../wt -c a=b worktree remove ../wt"
+expect none "git -C /x log"
+expect none "git -C /x status"
+expect none "git -C /x commit -m 'Fix the thing'"
+expect none "git --no-pager diff"
+expect none "git -C /x log --grep push"
+expect none "git branch -d old"
+expect none "git tag -D v1"
+expect deny "git --no-advice push -f"
+expect deny "git --attr-source=HEAD push -f"
+expect deny 'git -C "$WT"/sub push -f'
+expect deny 'git -C x"y z" push --force'
+expect deny 'git -C /path\ with\ space push -f'
+expect deny "git --work-tree=\"/a b\" push -f"
+expect ask  "git branch -d -f old"
+expect ask  "git branch -d --force old"
+expect ask  "git branch --delete --force old"
+expect ask  "git branch -Df old"
+expect ask  "git branch -df old"
+expect ask  "git branch -fd old"
+expect none "git branch --delete old"
+expect deny "git --attr-source HEAD push -f"
+expect deny "git --config-env a.b=HOME push -f"
+expect deny "git --config-env=a.b=HOME push -f"
+expect deny "git --super-prefix sub/ push -f"
+expect ask  "git branch --del --force old"
+expect ask  "git branch --delete --forc old"
+expect none "git branch --contains D1"
+expect none "git branch -vv"
+expect none "git branch --list 'Dev*'"
+expect none "git branch -m old New"
+expect none "git branch feature-D"
+expect none "git branch --format '%(refname)' --delete-nothing-x"
+t0=$SECONDS; got=$(decision "git $(printf -- '--git-dir %.0s' $(seq 40))x"); [ $((SECONDS-t0)) -le 1 ] && ok || fail "guard slow on repeated --git-dir ($got)"
 expect none "git status"
 expect none "git commit -m 'Fix the thing'"
 expect none "rm -rf /tmp/scratch"
@@ -84,6 +128,25 @@ grep -q "my edit" AGENTS.md && grep -q "local tweak" .githooks/pre-commit && ok 
 grep -q "my edit" AGENTS.md && ! grep -q "local tweak" .githooks/pre-commit && ok || fail "--update semantics"
 git config core.hooksPath other; out=$("$here/bin/agentic-init"); echo "$out" | grep -q "NOTE" && [ "$(git config core.hooksPath)" = "other" ] && ok || fail "hooksPath conflict handling"
 git config core.hooksPath .githooks
+
+# agentic-init: contract-heading check on an existing AGENTS.md
+hp="$tmp/headings"; mkdir "$hp"; cd "$hp" && git init -q -b main
+printf '# X\n\n## Build, test, run\n- t\n\n## Shared files\n- a\n' > AGENTS.md
+cp AGENTS.md "$tmp/agents.orig"
+for flag in "" "--dry-run"; do
+  out=$("$here/bin/agentic-init" $flag); rc=$?
+  [ $rc -eq 0 ] && ok || fail "heading check exit status ($flag)"
+  echo "$out" | grep -q 'missing .*"## Protected paths"' && echo "$out" | grep -q 'missing .*"## Rules that are easy to break"' && ok || fail "missing headings not reported ($flag)"
+  ! echo "$out" | grep 'missing' | grep -qE 'Build, test, run|Shared files' && ok || fail "present headings reported missing ($flag)"
+  cmp -s AGENTS.md "$tmp/agents.orig" && ok || fail "AGENTS.md modified ($flag)"
+done
+fp="$tmp/freshh"; mkdir "$fp"; cd "$fp" && git init -q -b main
+out=$("$here/bin/agentic-init"); ! echo "$out" | grep -q '^missing' && ! echo "$out" | grep -q '^note' && ok || fail "fresh template flagged"
+out=$("$here/bin/agentic-init"); ! echo "$out" | grep -q '^missing' && ok || fail "template rerun flagged"
+vp="$tmp/variants"; mkdir "$vp"; cd "$vp" && git init -q -b main
+printf '### build, test, run\n# SHARED FILES\n#### protected paths\n## Rules that are easy to break\n' > AGENTS.md
+out=$("$here/bin/agentic-init" --dry-run); ! echo "$out" | grep -q '^missing' && ok || fail "case/level variants not accepted"
+cd "$proj"
 
 # --- 4. git hooks via real commits ---
 echo hi > a.txt; git add a.txt
