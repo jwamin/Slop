@@ -7,6 +7,11 @@ What is protected, where it is enforced, and how it can be bypassed. "Layer" is 
 | Force push (`--force`, `--force-with-lease`, `-f`, `+ref`) | rule, guard, perm | denied |
 | `gh repo delete` | rule, guard, perm | denied |
 | `rm -rf /…` and `rm -rf ~…` | guard, perm | denied |
+| `sudo`, `git config --global/--system`, `diskutil erase*`, `mkfs`, `dd … of=/dev/…` | guard, perm | denied |
+| `rm -rf` of exactly `.`, `..`, `./*`, `*`, `~`, `$HOME` (`rm -rf .build`, `build`, `node_modules` stay allowed) | guard, perm (exact forms only) | denied |
+| `curl`/`wget` piped into `sh`/`bash`/`zsh`, or `bash <(curl …)` | guard, perm (`sh`/`bash` pipes) | denied |
+| `git commit --no-verify`, `-n`, `--amend`; `git clean`; `git stash drop/clear` | guard, perm | ask |
+| `swift package resolve/update`, `xcodebuild archive/-exportArchive`, `brew/npm/pip/pip3 install`, `curl`, `wget`, `chmod` | guard, perm | ask |
 | Claude attribution in a commit message (`Co-Authored-By: Claude…`, `Claude-Session:`, "Generated with Claude Code") | rule, guard, git | denied in `git commit` commands and `gh pr create/edit` bodies; rejected by the `commit-msg` hook |
 | `git push`, `merge`, `rebase` | rule, guard, perm | ask the user each time |
 | `git reset --hard`, `branch -D`, `tag -d`, `worktree remove` | rule, guard, perm | ask |
@@ -21,8 +26,31 @@ What is protected, where it is enforced, and how it can be bypassed. "Layer" is 
 
 The guard **fails open**: if `python3` is missing or the input is unreadable it prints nothing, so normal permissions apply. A hook that fails or times out does not block by default in Claude Code.
 
+## Allowlist tiers
+`template/settings.json` ships three permission lists. Claude Code evaluates them **deny, then ask, then allow**: the first matching tier wins, so a matching `ask` still prompts when an `allow` also matches, and a broad `deny` beats a narrower `allow`. A `PreToolUse` hook deny (the guard) blocks before permission rules are consulted. In a compound command (`&&`, `;`, `|`, newlines) every part must be allowed; `deny` and `ask` match any part. `timeout`, `time`, `nice` and `nohup` are stripped before matching.
+
+| Tier | Rules (all `Bash(...)`) |
+|---|---|
+| **allow** read-only | `git status\|diff\|log\|show\|blame\|ls-files\|rev-parse *`, `git worktree list *`, `gh pr view\|list\|diff\|checks\|status *`, `gh issue view\|list *`, `swift --version *`, `swift format lint *`, `xcodebuild -version *`, `xcodebuild -list *`, `jq *`, `sort *`, `uniq *`, `tree *`, `shellcheck *`, `plutil -p *`, `python3 -m json.tool *` |
+| **allow** workflow | `swift build *`, `swift test *`, `xcodebuild build *`, `xcodebuild test *`, `git add *`, `git commit *`, `git worktree add *` |
+| **ask** (beyond push/merge/rebase/reset --hard/branch -D/tag -d/worktree remove) | `git commit * --no-verify*`, `git commit * -n *`, `git commit * --amend*`, `git clean *`, `git stash drop *`, `git stash clear*`, `swift package resolve*`, `swift package update*`, `xcodebuild archive*`, `xcodebuild -exportArchive*`, `curl *`, `wget *`, `brew install *`, `npm install *`, `pip install *`, `pip3 install *`, `chmod *` |
+| **deny** (beyond force push, `gh repo delete`, `rm -rf /*`, `rm -rf ~*`) | `rm -rf .`, `rm -rf ..`, `rm -rf $HOME`, `sudo *`, `git config --global *`, `git config --system *`, `diskutil erase*`, `mkfs*`, `dd * of=/dev/*`, `curl\|wget * \| sh\|bash*` |
+
+The permission glob cannot express `rm -rf ./*` or `rm -rf *` (a trailing `*` would also deny `rm -rf ./build`), so those two are denied by the guard only.
+
+- **Built-in read-only commands are not repeated.** Claude Code already auto-approves a read-only set in the working directory (`ls`, `cat`, `echo`, `pwd`, `head`, `tail`, `grep`, `find`, `wc`, `which`, `diff`, `stat`, `du`, `cd` and read-only git forms), so the allow list only adds what is missing.
+- **Why build, test and commit are allowed by default.** They are the loop every task runs, and prompting for each would stall parallel implementers. What this means: `swift build/test` and `xcodebuild build/test` execute project code (build phases, test code, plugins) with your privileges, and `git add`/`git commit` write local history. Pushing, merging, rebasing, `--no-verify`, `-n` and `--amend` still ask or are denied, and the git hooks still run on every commit. Remove the rules from `.claude/settings.json` if you want prompts.
+- **Prefix rules are fragile.** `Bash(git push*)`-style rules do not match `git -C . push`, `/usr/bin/curl`, `sh -c '…'` or other wrappers. That is why the guard matches the command text itself and why the permission lists are a second layer, not the only one. The guard's commit-flag check ignores quoted text, so `git commit -m "fix --no-verify"` does not prompt; the permission rule `git commit * --no-verify*` does match that text and will prompt, which errs on the safe side.
+- **Trust.** Project `allow` rules only apply once you have accepted workspace trust for the project; `deny` and `ask` rules always apply.
+
+## Sources
+- Claude Code permissions: https://code.claude.com/docs/en/permissions (rule syntax, evaluation order, `cmd *` vs `cmd*`, compound commands, built-in read-only commands, workspace trust).
+
 ## Known gaps
 - **Pattern matching on text.** The guard matches the command string with regexes. It recognises git global options between `git` and the subcommand (`-C`, `-c`, `--git-dir`, `--work-tree`, `--namespace`, `--attr-source`, `--config-env`, `--super-prefix` (each with `=value` or a separate argument), any other `--long-option[=value]`, `-p`), including quoted, escaped and variable-based values. It can still be evaded by: a quoted command name (`"git" push -f`), backslash-newline continuations, aliases set inline (`git -c alias.p=push p -f`), command substitution, `eval`, wrapper scripts, and `sh -c` with built-up strings. Layers 3 and 4 are independent of it.
+- **Command-position matching.** `sudo`, `curl`, `wget`, `chmod`, installers, `dd`, `mkfs`, `diskutil` are recognised at the start of a command or after `; & | ( \`` , newline, env assignments and wrappers (`env`, `time`, `nohup`, `nice`, `timeout N`, `xargs`, `then`, `do`, `else`, `exec`, `command`) and with a directory prefix (`/usr/bin/curl`). `sh -c 'sudo …'`, `find -exec sudo`, `| env bash` and other indirections are not caught.
+- **Commit flags.** `-n` is recognised alone or inside combined short flags (`-nm`, `-an`); the check ignores quoted strings, so an unterminated quote can hide a flag, and a `-n` hidden behind a value-taking flag (`-F -n`) is a false positive. `git clean -n` (dry run) also asks.
+- **`rm` targets** are matched exactly (`.`, `..`, `./`, `./*`, `*`, `~`, `$HOME`, optionally quoted); `rm -rf $HOME/x`, `rm -rf ../*` variants beyond those and `find . -delete` are not covered (`~/…` and `/…` are, by the older rule).
 - **Permission rules are prefix matches.** The `Bash(git push*)` rules in `settings.json` do not match `git -C <dir> push`; the guard is the layer that catches those.
 - **`ask` in non-interactive runs.** When nobody can answer, an `ask` is treated by Claude Code as not approved.
 - **People.** Git hooks can be skipped with `--no-verify`; settings can be edited. These guard agents, not owners.
