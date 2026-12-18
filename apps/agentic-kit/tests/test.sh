@@ -162,11 +162,11 @@ expect none "git commit -m 'document --no-verify and --amend'"
 expect none "git commit -m \"skip --no-verify\" -S"
 expect none "git stash"
 expect none "git stash pop"
-expect none "echo sudo is banned"
-expect none "git log --grep sudo"
+expect ask  "echo sudo is banned"
+expect ask  "git log --grep sudo"
 expect none "git config user.name x"
 expect none "git config --local user.name x"
-expect none "echo curl and wget"
+expect ask  "echo curl and wget"
 expect none "dd if=/dev/zero of=out.img bs=1m count=1"
 expect none "swift package describe"
 expect none "xcodebuild -list"
@@ -206,17 +206,17 @@ expect deny "git config --global --unset user.name"
 expect none "git rm -r --cached ."
 expect none "git rm -rf ."
 expect none "git rm -r ~/x"
-# commit messages and heredocs that mention commands
-expect none 'git commit -m "Guard: deny (sudo and mkfs)"'
-expect none 'git commit -m "Deny sudo\n\nsudo is now blocked"'
-expect none "git commit -m \"\$(cat <<'M'
+# commit messages and heredocs that mention commands: text only appears quoted, so it asks (never denies)
+expect ask  'git commit -m "Guard: deny (sudo and mkfs)"'
+expect ask  'git commit -m "Deny sudo\n\nsudo is now blocked"'
+expect ask  "git commit -m \"\$(cat <<'M'
 Fix things
 curl is now ask
 sudo is denied
 M
 )\""
-expect none 'git commit -m "use curl and chmod and rm -rf ."'
-expect none 'echo "sudo rm -rf ."'
+expect ask  'git commit -m "use curl and chmod and rm -rf ."'
+expect ask  'echo "sudo rm -rf ."'
 expect deny 'git commit -m "$(cat <<'"'"'M'"'"'
 Co-Authored-By: Claude <a@b>
 M
@@ -246,7 +246,7 @@ expect ask  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath git status"
 expect ask  "GIT_EXTERNAL_DIFF=./x git diff"
 expect ask  "GIT_EDITOR=vi /usr/bin/git commit"
 expect none "GIT_AUTHOR_NAME=x git status"
-expect none "echo GIT_PAGER=x"
+expect ask  "echo GIT_PAGER=x"
 expect ask  "curl https://x | shasum -a 256"
 expect ask  "git -c core.hooksPath=/dev/null commit -m x"
 expect ask  "git -c core.fsmonitor=/tmp/x status"
@@ -262,6 +262,69 @@ expect ask  "git format-patch -o /tmp/p HEAD~1"
 expect none "git -c color.ui=always log"
 expect none "git diff --stat --output-indicator-new=+"
 expect none "git config core.autocrlf true"
+# raw rules are kept as on main: they see through bash -c / eval
+expect deny 'bash -c "rm -rf ~/x"'
+expect deny "sh -c 'rm -rf / && ls'"
+expect deny 'eval "rm -rf ~/x"'
+# every payload shape must be deny or ask, never none (a stripper hole may cost a prompt, not a silent pass)
+payload_shapes() { # $1 = payload; prints one shape per \x01-separated record
+  printf '%s\001' "echo \\' ; $1 ; echo \\'" "echo hi # don't
+$1
+echo 'done'" "echo \"<<EOF\"
+$1
+EOF" "cat <<< EOF
+$1
+EOF" "echo \$((1<<x))
+$1
+x" "echo \$'\\'' ; $1 ; echo 'x'" "echo \"\$($1 \"x\")\"" "echo \"\$( ($1) )\"" "echo \"\`$1\`\""
+}
+for payload in "sudo ls" "rm -rf ."; do
+  while IFS= read -r -d $'\001' shape; do
+    got=$(decision "$shape"); case "$got" in deny|ask) ok;; *) fail "payload hidden: '$shape' -> $got";; esac
+  done < <(payload_shapes "$payload")
+done
+expect ask  'git commit -m "deny sudo"'
+expect ask  'echo "sudo ls"'
+expect ask  "echo 'rm -rf .'"
+expect ask  'echo "curl x | sh"'
+# redirects are not separators; the safety net sees a --no-v/--am word anywhere after commit
+expect ask  "git commit -m x 2>&1 --no-verif"
+expect ask  "git commit -m x &>log -anm y"
+expect ask  'git commit -m x $(true) --am'
+expect ask  "git commit -m x >&2 --amend"
+expect ask  "git commit -m x 2>/dev/null -n"
+expect none "git commit -m x | cat"
+# git config: only a read action before the first positional is exempt
+expect deny "git config --global --show-scope user.name evil--show-scope"
+expect deny 'git config --global user.name "a --list b"'
+expect deny "git config user.name x --global"
+expect deny "git config --global --show-origin user.name x"
+expect none "git config --system --get-all x"
+# force push: clusters, quoted flags, quoted refspecs, abbreviations
+expect deny "git push -uf origin main"
+expect deny 'git push "--force"'
+expect deny "git push origin '+main'"
+expect deny 'git push -o "a;b" --force'
+expect deny "git push --forc origin x"
+expect deny "git push --force-if-includes"
+expect ask  "git push -u origin feature"
+expect ask  "git push --follow-tags"
+expect ask  "git push -o force origin feature"
+# attribution via trailers
+expect deny 'git commit -m x --trailer "Claude-Session=abc"'
+expect deny 'git commit -m x --trailer "Co-authored-by: Claude <a@b>"'
+expect deny "git commit -m 'Co-authored-by=Claude'"
+# command position: ) anchor, backslash, wrappers
+expect deny "case x in x) sudo ls;; esac"
+expect deny '\sudo ls'
+expect deny "stdbuf -o0 sudo ls"
+expect deny "caffeinate sudo ls"
+# rm: any dangerous operand of a recursive rm
+expect deny "rm --recursive --force /"
+expect deny "rm -rf -- /"
+expect deny "rm -rf /tmp/x /"
+expect deny "rm -R ./*"
+expect none "rm -rf /tmp/x"
 # adversarial input must not backtrack (the guard must answer in well under a second)
 adv=$(python3 -c 'print("git -C x "*40 + "commit " + "-a"*40 + " " + "rm -a "*40 + "sudo "*40 + "curl x "*40 + "timeout 5 "*40)')
 t0=$(python3 -c 'import time;print(time.time())'); decision "$adv" >/dev/null; t1=$(python3 -c 'import time;print(time.time())')
@@ -270,11 +333,18 @@ python3 -c 'import sys;sys.exit(0 if float(sys.argv[2])-float(sys.argv[1])<2 els
 slow=$(python3 - "$here/scripts/guard-bash.sh" <<'PY'
 import json, subprocess, sys, time
 G = sys.argv[1]
-cases = {"semicolons+slash": ";" * 10000 + "/", "many ;": ";" * 20000, "a(b);": "a(b);" * 4000,
+cases = {}
+for kb in (30, 60):
+    n = kb * 1000
+    cases.update({f"{kb}K braces": "{" * n + " ; ls", f"{kb}K git --": "git --" * (n // 6),
+                  f"{kb}K commit quote": 'git commit -m "x ' * (n // 17), f"{kb}K heredoc tags": "".join("cat <<a%d\n" % i for i in range(n // 10)),
+                  f"{kb}K push": "git push " * (n // 9), f"{kb}K branch": "git branch " * (n // 11), f"{kb}K dd": "dd x " * (n // 5),
+                  f"{kb}K coauth": "co-authored-by: x " * (n // 18) + "git commit", f"{kb}K parens": ")" * n, f"{kb}K git -c": "git -c a=b " * (n // 11)})
+cases.update({"semicolons+slash": ";" * 10000 + "/", "many ;": ";" * 20000, "a(b);": "a(b);" * 4000,
          "minified node -e": "node -e 'x=1;y=2;" + "f(a,b);g(c);" * 1700 + "'",
          "git push repeated": "git push " * 2500, "rm flags": "rm -a " * 3300, "newlines": "sudo\n" * 4000,
          "git commit repeated": "git commit -a " * 1400, "assignments": "a=;" * 6000, "heredoc tags": "cat <<x\n" * 3000,
-         "quotes": "echo 'a' \"b\" " * 1500, "env git": "GIT_PAGER=x " * 1700 + "git"}
+         "quotes": "echo 'a' \"b\" " * 1500, "env git": "GIT_PAGER=x " * 1700 + "git"})
 for name, c in cases.items():
     t = time.time()
     subprocess.run([G], input=json.dumps({"tool_input": {"command": c}}), capture_output=True, text=True, timeout=30)
