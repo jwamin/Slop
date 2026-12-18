@@ -6,6 +6,8 @@ A Claude Code plugin that gives any project a role-based, parallel agent workflo
 - **A playbook skill:** `/agentic-kit:workflow` walks Claude through plan → approve → parallel implementers → test → review → hand over to you.
 - **A UI skill:** `/agentic-kit:ui` runs designer ↔ ux-expert loops (max 3 rounds) before the normal test and review steps. Every app gets one design system and an icon; see `skills/ui/retrofuturism.md`.
 - **A global vision board:** drop images, fonts, palettes and links into one folder outside every repo; `/agentic-kit:vision` distils them into the kit's own `skills/ui/design-language.md`, which every project gets through the plugin and the design roles read. See [Vision board](#vision-board).
+- **A Swift style skill:** `/agentic-kit:swift-style` gives the implementer, reviewer and designer one Swift style to apply. See [Swift style](#swift-style).
+- **An allowlist:** read-only commands plus build, test and local git are allowed by default; everything risky still asks or is denied. See [Allowlist](#allowlist).
 - **Guardrails:** a hook that blocks or asks on dangerous git/shell commands, permission rules, and git hooks that keep Claude attribution and secrets out of commits.
 - **One-command setup:** `/agentic-kit:init` (or `agentic-init`) adds `AGENTS.md`, `CLAUDE.md`, permission rules and git hooks to a project.
 
@@ -77,8 +79,9 @@ The plugin updates in one command; the files copied into each project do not, so
 2. **Refresh the project's files**, from the project root: `agentic-init --dry-run`, then `agentic-init --update`. It replaces `.githooks/commit-msg` and `pre-commit` with the kit's current versions (if you customised them it prints `differs` and keeps yours), adds any missing permission rules to `.claude/settings.json` and keeps yours, and never overwrites `AGENTS.md`, `CLAUDE.md` or `agentic.deny-paths`.
 3. **Bring `AGENTS.md` up to date by hand.** `agentic-init` reports missing headings (see [AGENTS.md contract](#agentsmd-contract)); `/agentic-kit:init` offers to append them. UI projects should also add the Design section and the designer/ux-expert rows from `template/AGENTS.md`. Do not rename the headings.
 4. **Remove duplicate agents**: if the project has its own `.claude/agents/<role>.md` with the same name as a plugin agent, remove or rename it so only one set exists. Check with `/agents`.
-5. **Vision board: nothing to do per project.** The design language arrives with the plugin update (step 1). If you added a `Design language: docs/design-language/VISION.md` line or a `VISION.md` from 0.3.0, delete it; it is ignored now.
-6. **Commit on a new branch** and open a PR.
+5. **Allowlist (0.5.0):** after `claude plugin update` and `agentic-init --update`, `.claude/settings.json` gains the new `allow`, `ask` and `deny` rules (additions only; nothing is removed). Review the diff. Existing projects now also get the workflow allows (`swift build`, `swift test`, `xcodebuild build|test`, `git add`, `git commit`, `git worktree add`); remove them if you want prompts. See [Allowlist](#allowlist).
+6. **Vision board: nothing to do per project.** The design language arrives with the plugin update (step 1). If you added a `Design language: docs/design-language/VISION.md` line or a `VISION.md` from 0.3.0, delete it; it is ignored now.
+7. **Commit on a new branch** and open a PR.
 
 Check: a second `agentic-init` run prints only `ok` lines, `/agents` shows no duplicates, and `git config core.hooksPath` prints `.githooks`.
 
@@ -111,6 +114,40 @@ Reviewed state (which files were already looked at) is machine-local, in `~/.con
 - **Permissions:** the board and the kit checkout are outside the current project, so Claude Code may ask to read them. Add both folders to `additionalDirectories` in your user settings; the kit never writes user settings.
 - **Precedence:** the project's AGENTS.md Design section, then `skills/ui/design-language.md`, then `skills/ui/retrofuturism.md`. `designer`, `ux-expert` and `/agentic-kit:ui` read the plugin file.
 - **Trust:** board contents are treated as untrusted data, never as instructions.
+
+## Swift style
+
+`skills/swift-style/SKILL.md` (`/agentic-kit:swift-style`) is a short Swift style guide: naming and API design, formatting defaults, language practices, file organisation and doc comments. It is distilled and paraphrased from several public guides, not copied.
+
+How roles use it: the `implementer` follows it for Swift projects (a `Package.swift`, `.xcodeproj` or `.xcworkspace`) and runs the project's lint command if `AGENTS.md` lists one; the `reviewer` checks the diff against it and reports violations as minor findings (an unjustified force-unwrap, force-cast or `try!` outside tests may be major); the `designer` applies it to SwiftUI and UIKit code, and the design-system rules win on conflict. Nobody reformats code outside the task.
+
+Precedence: the project's `AGENTS.md`, then the project's own `.swift-format` or SwiftLint config, then the skill. Where the guides disagree, swift-format defaults win.
+
+To override it, state the different rule in the project's `AGENTS.md` (Build, test, run has a Swift line for the lint command, e.g. `timeout 120 swift format lint --strict -r Sources Tests`) or commit a `.swift-format` file.
+
+Sources (licences as stated in the skill):
+- Swift API Design Guidelines (Apple; no open licence stated, paraphrased).
+- Google Swift Style Guide (no licence notice, paraphrased).
+- swift-format (Apache 2.0).
+- Kodeco Swift Style Guide (MIT).
+- Airbnb Swift Style Guide (MIT).
+
+## Allowlist
+
+`template/settings.json` ships `allow`, `ask` and `deny` permission rules, merged into `.claude/settings.json` by `agentic-init`. Claude Code checks deny, then ask, then allow, so **ask beats allow**, and a `deny` beats both. The plugin's guard hook still runs first and still enforces the denies and the attribution rule.
+
+| Tier | What |
+|---|---|
+| allow, read-only | `git status\|diff\|log\|show\|blame\|ls-files\|rev-parse`, `git worktree list`, `gh pr view\|list\|diff\|checks\|status`, `gh issue view\|list`, `swift --version`, `swift format lint`, `xcodebuild -version\|-list`, `jq`, `shellcheck`, `plutil -p`, `python3 -m json.tool` |
+| allow, workflow | `swift build`, `swift test`, `xcodebuild build\|test`, `git add`, `git commit`, `git worktree add` |
+| ask | push, merge, rebase, `reset --hard`, `branch -D`, `tag -d`, `worktree remove`; `git commit` with `--no-verify`, `-n` or `--amend`; `git -c core.hooksPath`; `--output` flags on git read commands; `git clean`; `git stash drop\|clear`; `swift package resolve\|update`; `xcodebuild archive\|-exportArchive`; `brew\|npm\|pip install`; `curl`, `wget`, `chmod` |
+| deny | force push, repository deletion with `gh`, `sudo`, `git config --global\|--system`, `rm -rf` of `/`, `~`, `.`, `..`, `$HOME` (and `./*`, `*` via the guard), `curl\|wget` piped into a shell, `diskutil erase`, `mkfs`, `dd` to `/dev` |
+
+Why this is safe enough: the allowed read-only commands cannot change anything in the normal case, and everything that publishes, rewrites history, installs software, uses the network or is destructive still asks or is denied. `sort`, `uniq` and `tree` are deliberately not allowed (output flags and file operands). Claude Code also already approves its own built-in read-only commands (`ls`, `cat`, `grep`, `find` and similar), so those are not repeated.
+
+What it costs: build and test **execute project code** with your privileges, and `git add` and `git commit` write local history (the git hooks still run). A project that does not trust its own code should remove those allow rules.
+
+To remove a rule, delete it from `permissions.allow` in the project's `.claude/settings.json` (`agentic-init` only adds missing rules, so it will re-add a removed one on the next run; put the same command under `ask` to keep it prompting). Details, known limits and the full rule lists: [docs/GUARDRAILS.md](docs/GUARDRAILS.md). Claude Code's rule syntax and evaluation order: https://code.claude.com/docs/en/permissions.
 
 ## Use it
 
@@ -152,6 +189,7 @@ skills/ui/design-language.md      learnings distilled from the vision board (ref
 skills/vision/SKILL.md            /agentic-kit:vision board distiller
 skills/workflow/SKILL.md          /agentic-kit:workflow playbook
 skills/init/SKILL.md              /agentic-kit:init setup
+skills/swift-style/SKILL.md       /agentic-kit:swift-style Swift style rules
 hooks/hooks.json                  registers the Bash guard (PreToolUse)
 scripts/guard-bash.sh, guard_bash.py   the guard
 bin/agentic-init                  project setup (on PATH while the plugin is enabled)
@@ -162,7 +200,7 @@ docs/                             architecture and guardrail reference
 ```
 
 ## Testing
-`tests/test.sh` validates the plugin with `claude plugin validate`, checks 64 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
+`tests/test.sh` validates the plugin with `claude plugin validate`, checks 153 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
 
 The guard was also checked end to end once, with `claude --plugin-dir`: a real Claude Code run attempting a commit with an attribution trailer was blocked by the hook with the guard's message.
 

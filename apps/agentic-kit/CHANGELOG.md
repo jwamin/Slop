@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+- Swift style skill: `skills/swift-style/SKILL.md` (`/agentic-kit:swift-style`), distilled from the Swift API Design Guidelines, Google Swift Style Guide, swift-format, Kodeco and Airbnb guides. Precedence: project AGENTS.md, then the project's `.swift-format`/SwiftLint config, then the skill.
+- Roles: the implementer follows the skill on Swift projects and runs the project's lint command; the reviewer reports style violations as minor findings (unjustified force-unwrap, force-cast or `try!` outside tests may be major); the designer applies it to SwiftUI and UIKit code.
+- `template/AGENTS.md` gains a Swift line under "Build, test, run" for the lint command.
+- Allowlist in `template/settings.json`: read-only git/gh/swift/jq/shellcheck/plutil commands (`git status|diff|log|show|blame|ls-files|rev-parse`, `git worktree list`, `gh pr view|list|diff|checks|status`, `gh issue view|list`, `swift --version`, `swift format lint`, `xcodebuild -version|-list`, `jq`, `shellcheck`, `plutil -p`, `python3 -m json.tool`) and the workflow commands `swift build`, `swift test`, `xcodebuild build|test`, `git add`, `git commit`, `git worktree add`.
+- New `ask` rules: `git commit` with `--no-verify`, `-n` or `--amend`; `git -c core.hooksPath...` and `git config core.hooksPath`; `--output` flags on git read commands; `git clean`; `git stash drop|clear`; `brew|npm|pip|pip3 install`; `curl`, `wget`, `chmod`; `swift package resolve|update`; `xcodebuild archive|-exportArchive`.
+- New `deny` rules: `sudo`, `git config --global|--system`, dangerous `rm -rf` targets (`.`, `..`, `$HOME`; `./*` and `*` in the guard), `curl|wget` piped into a shell, `diskutil erase`, `mkfs`, `dd ... of=/dev/...`.
+- Behaviour change for existing projects: `agentic-init --update` adds the allow rules for build, test and local git (additions only; nothing is removed). `git commit --no-verify/--amend` and hook-bypassing `git -c core.hooksPath` now ask, and the new denies apply. Projects that do not trust their own code should remove the workflow allow rules from `.claude/settings.json`.
+- `sort`, `uniq` and `tree` are deliberately not allowed (output flags and file operands).
+- Known limits of the guard and the rules: see docs/GUARDRAILS.md.
+- README: Swift style and Allowlist sections; guard decision count corrected.
+
 ## 0.4.0
 - The vision board is now global: one flat folder for all projects (`AGENTIC_VISION_BOARD` or `~/.config/agentic-kit/vision-board`). The design language lives in the kit as `skills/ui/design-language.md` and ships to every project through the plugin.
 - `/agentic-kit:vision` writes the learnings on a new branch in a git worktree of a configured kit checkout (`AGENTIC_KIT_REPO` or `~/.config/agentic-kit/kit-repo`), commits there and never pushes. You review, push, open a PR and bump the version; projects update with `claude plugin update agentic-kit@agentic-kit`.
