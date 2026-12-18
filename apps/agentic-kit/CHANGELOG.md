@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+- The vision board is now global: one flat folder for all projects (`AGENTIC_VISION_BOARD` or `~/.config/agentic-kit/vision-board`). The design language lives in the kit as `skills/ui/design-language.md` and ships to every project through the plugin.
+- `/agentic-kit:vision` writes the learnings on a new branch in a git worktree of a configured kit checkout (`AGENTIC_KIT_REPO` or `~/.config/agentic-kit/kit-repo`), commits there and never pushes. You review, push, open a PR and bump the version; projects update with `claude plugin update agentic-kit@agentic-kit`.
+- `agentic-vision-scan` is flat: `--project` and `_global/` are removed. New `--check-kit` validates the kit checkout. Exit codes: 0 ok, 2 no board, 3 bad board path, 4 no kit repo, 5 invalid kit repo, 64 usage error. Reviewed state is machine-local at `~/.config/agentic-kit/vision-reviewed`.
+- Roles (`designer`, `ux-expert`, `/agentic-kit:ui`) read the plugin's `skills/ui/design-language.md`. Precedence: project AGENTS.md Design section, then `design-language.md`, then `retrofuturism.md`.
+- `template/AGENTS.md` Design line now says the design language comes from the plugin.
+- A per-project `docs/design-language/VISION.md` from 0.3.0 is no longer read; delete it and its `Design language:` line.
+- `skills/vision/VISION.template.md` is removed.
+
 ## 0.3.0
 - Vision board: a folder outside the repo (iCloud Drive, Dropbox, saved Pinterest pins) where you drop images, fonts, palettes, icons, links and notes. Assets are never committed; only the distilled learnings are.
 - `bin/agentic-vision-scan`: read-only inventory of the board (`--board`, `--project`, `--reviewed`, `--json`, `--emit-reviewed`); never writes files and reads no file contents except font names (via `fc-scan` when installed). Usage errors exit 64; exit 2 means no board configured, 3 a missing or unreadable board.
