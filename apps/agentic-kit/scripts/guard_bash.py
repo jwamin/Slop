@@ -18,12 +18,29 @@ GIT = (r"\bgit(?:\s+(?:-[Cc]\s+" + _V
        + r"|-p"
        + r"))*\s+")
 
+# Start of a command: line start or after ; & | ( ` newline, then optional wrappers/env assignments,
+# then an optional directory part (so /usr/bin/curl counts). Each wrapper ends in \s+, so there is no overlap.
+CMDPOS = (r"(?:^|[;&|(`\n])\s*(?:(?:\w+=\S*|env|exec|command|time|nohup|nice|xargs|then|do|else|timeout\s+\S+)\s+)*"
+          r"(?:\S*/)?")
+# rm targets that wipe the working tree, its parent, the home directory or everything: . .. ./ ./* * ~ ~/ $HOME
+RM_TARGET = r"""["']?(?:\.{1,2}/?\*?|\*|~/?\*?|\$\{?HOME\}?/?\*?)["']?(?=\s|[;&|)]|$)"""
+RM_R = r"(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)"
+
 DENY = [
     (GIT + r"push\b[^;&|\n]*(\s--force\b|\s--force-with-lease\b|\s-f\b|\s\+\S)",
      "force pushes are not allowed (guardrail)"),
     (r"\bgh\s+repo\s+delete\b", "deleting repositories is not allowed (guardrail)"),
     (r"\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z]+\s+)*(?:/|~)(?=[\s*/]|$)",
      "recursive delete of / or ~ is not allowed (guardrail)"),
+    (r"\brm\s+(?:-[a-zA-Z-]+\s+)*" + RM_R + r"\s+(?:-[a-zA-Z-]+\s+)*" + RM_TARGET,
+     "recursive delete of ., .., *, ~ or $HOME is not allowed (guardrail)"),
+    (CMDPOS + r"sudo(?=\s|$)", "sudo is not allowed (guardrail)"),
+    (GIT + r"config\b[^;&|\n]*\s--(?:global|system)\b", "changing global or system git config is not allowed (guardrail)"),
+    (CMDPOS + r"diskutil\s+erase", "erasing disks is not allowed (guardrail)"),
+    (CMDPOS + r"mkfs(?:\.\w+)?(?=\s|$)", "formatting filesystems is not allowed (guardrail)"),
+    (CMDPOS + r"dd\s[^;&|\n]*\bof=/dev/", "writing to devices with dd is not allowed (guardrail)"),
+    (r"\b(?:curl|wget)\b[^;&|\n]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b", "piping a download into a shell is not allowed (guardrail)"),
+    (r"\b(?:ba|z|da|k)?sh\s+<\(\s*(?:curl|wget)\b", "running a download as a script is not allowed (guardrail)"),
     (GIT + r"commit\b[\s\S]*(co-authored-by:[^\n]*(claude|anthropic)|claude-session:|generated with \[?claude)",
      "commit messages must not carry Claude attribution (guardrail)"),
     (r"\bgh\s+pr\s+(create|edit)\b[\s\S]*generated with \[?claude",
@@ -39,6 +56,22 @@ ASK = [
     (GIT + r"worktree\s+remove\b", "removing a worktree needs confirmation"),
 ]
 
+# Checked against the command with quoted strings removed, so commit message text is not mistaken for flags.
+ASK_BARE = [
+    (GIT + r"commit\b[^;&|\n]*\s(?:--no-verify\b|--amend\b|(?-i:-[a-zA-Z]*n[a-zA-Z]*)(?=\s|$))",
+     "git commit --no-verify/-n/--amend skips hooks or rewrites history; confirm first"),
+]
+ASK += [
+    (GIT + r"clean\b", "git clean deletes untracked files"),
+    (GIT + r"stash\s+(?:drop|clear)\b", "dropping stashes discards work"),
+    (CMDPOS + r"swift\s+package\s+(?:resolve|update)\b", "resolving or updating packages fetches code"),
+    (CMDPOS + r"xcodebuild\b[^;&|\n]*\s(?:archive|-exportArchive)\b", "archiving/exporting needs confirmation"),
+    (CMDPOS + r"(?:brew|npm|pip3?)\s+install\b", "installing packages needs confirmation"),
+    (CMDPOS + r"(?:curl|wget)(?=\s|$)", "network downloads need confirmation"),
+    (CMDPOS + r"chmod(?=\s|$)", "changing permissions needs confirmation"),
+]
+bare = re.sub(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'", " ", cmd)
+
 def answer(decision, reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -51,4 +84,7 @@ for pat, why in DENY:
         answer("deny", why)
 for pat, why in ASK:
     if re.search(pat, cmd, F):
+        answer("ask", why)
+for pat, why in ASK_BARE:
+    if re.search(pat, bare, F):
         answer("ask", why)
