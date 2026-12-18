@@ -433,7 +433,7 @@ cd "$proj"
 
 # --- vision docs and release metadata ---
 check "template Design language line" grep -q '^- Design language:.*skills/ui/design-language.md' "$here/template/AGENTS.md"
-check "no stale VISION.md references in agents/skills/template" sh -c '! grep -rn "VISION\.md" "$1/agents" "$1/skills" "$1/template"' _ "$here"
+check "no stale VISION.md references in agents/skills/template (legacy-line notes excepted)" sh -c '! grep -rn "VISION\.md" "$1/agents" "$1/skills" "$1/template" | grep -v "legacy"' _ "$here"
 check "vision skill exists" test -f "$here/skills/vision/SKILL.md"
 check "design-language.md exists" test -f "$here/skills/ui/design-language.md"
 check "README mentions agentic-vision-scan" grep -q 'agentic-vision-scan' "$here/README.md"
