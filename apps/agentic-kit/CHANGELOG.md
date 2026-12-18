@@ -2,7 +2,7 @@
 
 ## 0.3.0
 - Vision board: a folder outside the repo (iCloud Drive, Dropbox, saved Pinterest pins) where you drop images, fonts, palettes, icons, links and notes. Assets are never committed; only the distilled learnings are.
-- `bin/agentic-vision-scan`: read-only inventory of the board (`--board`, `--project`, `--reviewed`, `--json`, `--emit-reviewed`); never writes files or reads file contents.
+- `bin/agentic-vision-scan`: read-only inventory of the board (`--board`, `--project`, `--reviewed`, `--json`, `--emit-reviewed`); never writes files and reads no file contents except font names (via `fc-scan` when installed). Usage errors exit 64; exit 2 means no board configured, 3 a missing or unreadable board.
 - `/agentic-kit:vision` skill and `skills/vision/VISION.template.md`: distil the board into a committed `docs/design-language/VISION.md` per project.
 - Roles: `designer`, `ux-expert` and `/agentic-kit:ui` now read `VISION.md`.
 - `template/AGENTS.md` Design section gains a `Design language:` line pointing at `VISION.md`.
