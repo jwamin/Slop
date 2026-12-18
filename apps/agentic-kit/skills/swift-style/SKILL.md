@@ -22,18 +22,20 @@ Based on the Swift API Design Guidelines.
   - Always label defaulted arguments, and place them last.
 - Prefer methods and properties to free functions.
 - Prefer one method with defaulted parameters to a family of overloads.
-- Use `#fileID` (not `#file` or `#filePath`) in production APIs.
-- Give every declaration a doc comment that starts with a one-sentence summary fragment.
+- Use `#fileID` in production APIs, `#filePath` in test helpers and scripts, and `#file` only for Swift 5.2 and earlier.
+- Document every public and open declaration (see section 5). The API Design Guidelines recommend a doc comment for every declaration, and the Google guide requires one for public and open; the kit requires public and open and encourages the rest.
 
 ## 2. Formatting defaults
-These are swift-format defaults (Apache 2.0).
+These are swift-format defaults (swift-format is Apache 2.0).
 - 100-column lines, 2-space indentation, spaces not tabs, at most one blank line in a row.
 - K&R braces; no semicolons; one statement per line; no parentheses around conditions.
 - One variable per declaration; no horizontal alignment.
 - `//` comments, not `/* */`.
 - Trailing commas in multi-line collection literals.
 - One `case` per line in enums.
-- `// MARK:` sections; imports sorted and grouped.
+- Imports sorted and grouped.
+
+Convention from the Google and Kodeco guides, not a swift-format default: organise code with `// MARK:` sections.
 
 Run it, always under a `timeout`:
 - `timeout 120 swift format lint --strict -r Sources Tests`
@@ -51,7 +53,7 @@ Mostly conventions from the Google, Kodeco and Airbnb guides, not compiler rules
 - `guard` for early exits; `for ... where` when the loop body is only an `if`.
 - Shorthand types: `[T]`, `[K: V]`, `T?`.
 - Test with `value != nil`, not `if let _ = value`. Use the `if let x` shorthand when unwrapping.
-- No force-unwrap or force-cast without a comment stating the invariant (tests excepted). No `try!` outside tests.
+- No force-unwrap, force-cast or `try!` outside tests. Where a force-unwrap or force-cast is truly needed, add a comment stating the invariant; `try!` is not allowed outside tests.
 - Implicitly unwrapped optionals only for UI outlets and test fixtures.
 - Return an Optional or throw instead of using sentinel values.
 - Put protocol conformances in their own extensions, introduced by `// MARK: -`.
@@ -72,17 +74,17 @@ Mostly conventions from the Google, Kodeco and Airbnb guides, not compiler rules
 ## 5. Documentation comments
 - Use `///` only.
 - Start with a summary fragment, then `- Parameter(s):`, `- Returns:` and `- Throws:` where they apply.
-- Document every public and open declaration.
+- Document every public and open declaration; a comment on other declarations is encouraged.
 
 ## 6. For the roles
 - implementer: follow this file, and run the project's lint command if `AGENTS.md` names one.
-- reviewer: report violations as minor findings. A force-unwrap or `try!` without justification outside tests may be major.
+- reviewer: report violations as minor findings. A force-unwrap, force-cast or `try!` without justification outside tests may be major.
 - designer: apply it to SwiftUI and UIKit code too.
 
 ## 7. Sources
-Last reviewed: 2026-12-18. Where a licence is listed, it is the one the source states.
-- Swift API Design Guidelines, https://www.swift.org/documentation/api-design-guidelines/ (Apple; copyright notice, no open licence stated, so this file paraphrases).
-- Google Swift Style Guide, https://google.github.io/swift/ (no licence notice on the page; paraphrased).
-- swift-format, https://github.com/swiftlang/swift-format (Apache 2.0).
-- Kodeco Swift Style Guide, https://github.com/kodecocodes/swift-style-guide (MIT; written for Swift 5, maintenance unclear).
-- Airbnb Swift Style Guide, https://github.com/airbnb/swift (MIT).
+Last reviewed: 2026-12-18. Licence notes record only what was seen on the pages or repositories.
+- Swift API Design Guidelines, https://www.swift.org/documentation/api-design-guidelines/ (page shows "Copyright © 2026 Apple Inc. All rights reserved." and links a licence page that was not read, so this file paraphrases).
+- Google Swift Style Guide, https://google.github.io/swift/ (page shows no licence notice; paraphrased).
+- swift-format, https://github.com/swiftlang/swift-format (Apache 2.0, LICENSE.txt, with the Runtime Library Exception).
+- Kodeco Swift Style Guide, https://github.com/kodecocodes/swift-style-guide (MIT, LICENSE.txt, Copyright 2024 Kodeco Inc.; written for Swift 5, maintenance unclear).
+- Airbnb Swift Style Guide, https://github.com/airbnb/swift (MIT, per the repository page).
