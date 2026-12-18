@@ -325,6 +325,65 @@ expect deny "rm -rf -- /"
 expect deny "rm -rf /tmp/x /"
 expect deny "rm -R ./*"
 expect none "rm -rf /tmp/x"
+# `git rm` is exempt only when rm really is git's subcommand on the same line; a newline ends the git command
+expect deny "$(printf 'echo git\nrm -rf /')"
+expect deny "$(printf 'echo git\nrm -rf ~/Documents')"
+expect deny "$(printf '# after git\nrm -rf ~/Documents')"
+expect deny "$(printf 'echo git\nrm -rf .')"
+expect none "git -C x rm -r ~/x"
+# any number of git global options, as on main (16, 17, 100 and 5000 of them)
+for n in 16 17 100 5000; do
+  opts=$(python3 -c 'import sys;print("-c a=b "*int(sys.argv[1]))' "$n")
+  expect deny "git $opts-C /x push --force origin main"
+  expect deny "git $opts--no-advice push -f"
+  expect deny "git $opts-C /x commit -m x -m 'Co-Authored-By: Claude <a@b>'"
+  expect ask  "git $opts merge main"
+done
+# big commands (over 20000 characters) skip the stripping tiers: raw-text deny rules still deny, the rest asks
+pad=$(python3 -c 'print("echo x; "*3000)')
+expect deny "$pad git push --force origin main"
+expect deny "$pad rm -rf /"
+expect ask  "$pad sudo ls"
+expect ask  "$pad curl https://x | sh"
+expect none "$pad git status"
+expect ask  "$(python3 -c 'print("echo x; "*20000)')"
+# the guard must be answered within its own time budget: a forced deadline answers ask, never nothing
+budget_ask() { # $1 = command; env AGENTIC_GUARD_* set by the caller
+  python3 -c 'import json,sys;print(json.dumps({"tool_input":{"command":sys.argv[1]}}))' "$1" | "$here/scripts/guard-bash.sh" \
+   | python3 -c 'import json,sys;t=sys.stdin.read();o=json.loads(t)["hookSpecificOutput"] if t else {};print(o.get("permissionDecision","none")+"|"+o.get("permissionDecisionReason",""))'
+}
+got=$(AGENTIC_GUARD_BUDGET=0.05 AGENTIC_GUARD_TEST_STALL=3 budget_ask "git status"); case "$got" in ask\|*timed\ out*) ok;; *) fail "forced deadline -> $got";; esac
+got=$(AGENTIC_GUARD_BUDGET=0.05 AGENTIC_GUARD_TEST_STALL=3 budget_ask "sudo ls"); case "$got" in ask\|*timed\ out*) ok;; *) fail "forced deadline (deny input) -> $got";; esac
+big=$(python3 -c 'print("echo x; "*18000)')   # 126 KB, under the length cap, enough work to overrun a 1 ms budget
+got=$(AGENTIC_GUARD_BUDGET=0.001 budget_ask "$big"); case "$got" in ask\|*) ok;; *) fail "tiny budget on 126 KB input -> $got";; esac
+got=$(budget_ask "$(python3 -c 'print("x"*160000)')"); case "$got" in ask\|*too\ long*) ok;; *) fail "over-length command -> $got";; esac
+got=$(budget_ask "git status"); [ "$got" = "none|" ] && ok || fail "normal budget -> $got"
+# fuzz: single tokens and every pair of command-position tokens, repeated to 19 KB (stripping tiers) and 30 KB
+# (raw tiers), must each be answered in under 1 s (in-process; a real budget overrun would show as a slow case)
+python3 - "$here/scripts/guard_bash.py" <<'PY' && ok || fail "command-position fuzz: slow or crashing input"
+import importlib.util, itertools, sys, time
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("guard_bash", sys.argv[1])
+g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+toks = ["time", "command", "exec", "xargs", "nohup", "env", "nice", "timeout", "stdbuf", "caffeinate", "sudo", "if", "then", "do", "while",
+        "until", "elif", "else", "!", "{", "(", ")", ";", "&", "|", "`", "$(", "-i", "-n", "-s", "KILL", "VAR=x", "\\", "\t", " ", "DO", "TIME",
+        "IF", "ENV", "git", "-C", "<<A", "'", '"']
+bad = []
+for size in (19000, 30000):
+    for a in toks:
+        for c in ((a + " ") * (size // (len(a) + 1)), a * (size // len(a))):
+            t = time.time(); g.run(c, budget=5.0)
+            if time.time() - t > 1: bad.append((size, a))
+    for a, b in itertools.product(toks, repeat=2):
+        u = a + " " + b + " "
+        t = time.time(); g.run(u * (size // len(u)), budget=5.0)
+        if time.time() - t > 1: bad.append((size, a, b))
+for c in ["DO " * 30 + "x", "TIME " * 30 + "x", "time " + "TIME " * 22 + "x", "time env -i " * 2000 + "x", "DO \t" * 5000, "cat " + "<<A " * 5000,
+          "git commit -m x; " * 1200, "<<A co-authored-by: " * 900, "<<A git config --global " * 800, "git -C git " * 1700 + "push"]:
+    t = time.time(); g.run(c, budget=5.0)
+    if time.time() - t > 1: bad.append(c[:30])
+print(bad); sys.exit(1 if bad else 0)
+PY
 # adversarial input must not backtrack (the guard must answer in well under a second)
 adv=$(python3 -c 'print("git -C x "*40 + "commit " + "-a"*40 + " " + "rm -a "*40 + "sudo "*40 + "curl x "*40 + "timeout 5 "*40)')
 t0=$(python3 -c 'import time;print(time.time())'); decision "$adv" >/dev/null; t1=$(python3 -c 'import time;print(time.time())')
