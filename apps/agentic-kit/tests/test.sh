@@ -294,5 +294,14 @@ vrun "$vs" --board "$vb" --project proj1 --json >/dev/null; vrun "$vs" --board "
 [ "$hb" = "$(cd "$vh" && find . | sort)" ] && ok || fail "vision scan wrote into HOME"
 cd "$proj"
 
+# --- vision docs and release metadata ---
+check "template Design language line" grep -q '^- Design language: docs/design-language/VISION.md' "$here/template/AGENTS.md"
+check "vision skill exists" test -f "$here/skills/vision/SKILL.md"
+check "vision template exists" test -f "$here/skills/vision/VISION.template.md"
+check "README mentions agentic-vision-scan" grep -q 'agentic-vision-scan' "$here/README.md"
+pv=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("version",""))' "$here/.claude-plugin/plugin.json")
+mv=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("version") or d["plugins"][0].get("version",""))' "$here/.claude-plugin/marketplace.json")
+{ [ -z "$mv" ] || [ "$pv" = "$mv" ]; } && ok || fail "plugin.json and marketplace.json versions differ"
+
 echo "passed: $passes, failed: $fails"
 [ $fails -eq 0 ]
