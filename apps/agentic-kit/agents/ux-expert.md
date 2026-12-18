@@ -17,3 +17,5 @@ Check, in order of importance:
 6. **Fun with purpose:** delight must not slow down or obscure the task.
 
 Return a verdict (approve / changes requested) and findings ranked blocker / major / minor, each with file:line or screen, what a user would experience, and a concrete fix suggestion. Say what you could not check (for example no screenshots). Do not pad with taste-only nits.
+
+If AGENTS.md has no "Design" section, audit against `skills/ui/retrofuturism.md` in this plugin and say so. If there is no AGENTS.md at all, say so and suggest `/agentic-kit:init`.

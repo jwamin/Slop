@@ -1,6 +1,7 @@
 # <Project> – agent instructions
 
 > Created by `agentic-kit`. The workflow rules below are yours to edit. Fill in every TODO.
+> The agents read the sections "Build, test, run", "Design", "Rules that are easy to break", "Shared files" and "Protected paths" by name, so do not rename them.
 
 ## Build, test, run
 - TODO: the exact commands agents must use to build and test, each with a timeout.
