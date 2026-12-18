@@ -138,16 +138,16 @@ Sources (licences as stated in the skill):
 
 | Tier | What |
 |---|---|
-| allow, read-only | `git status\|diff\|log\|show\|blame\|ls-files\|rev-parse`, `git worktree list`, `gh pr view\|list\|diff\|checks\|status`, `gh issue view\|list`, `swift --version`, `swift format lint`, `xcodebuild -version\|-list`, `jq`, `shellcheck`, `plutil -p`, `python3 -m json.tool` |
+| allow, read-only | `git status\|diff\|log\|show\|blame\|ls-files\|rev-parse`, `git worktree list`, `gh pr view\|list\|diff\|checks\|status`, `gh issue view\|list`, `swift --version`, `swift format lint`, `xcodebuild -version\|-list`, `jq`, `shellcheck`, `plutil -p` |
 | allow, workflow | `swift build`, `swift test`, `xcodebuild build\|test`, `git add`, `git commit`, `git worktree add` |
 | ask | push, merge, rebase, `reset --hard`, `branch -D`, `tag -d`, `worktree remove`; `git commit` with `--no-verify`, `-n` or `--amend`; `git -c core.hooksPath`; `--output` flags on git read commands; `git clean`; `git stash drop\|clear`; `swift package resolve\|update`; `xcodebuild archive\|-exportArchive`; `brew\|npm\|pip install`; `curl`, `wget`, `chmod` |
 | deny | force push, repository deletion with `gh`, `sudo`, `git config --global\|--system`, `rm -rf` of `/`, `~`, `.`, `..`, `$HOME` (and `./*`, `*` via the guard), `curl\|wget` piped into a shell, `diskutil erase`, `mkfs`, `dd` to `/dev` |
 
-Why this is safe enough: the allowed read-only commands cannot change anything in the normal case, and everything that publishes, rewrites history, installs software, uses the network or is destructive still asks or is denied. `sort`, `uniq` and `tree` are deliberately not allowed (output flags and file operands). Claude Code also already approves its own built-in read-only commands (`ls`, `cat`, `grep`, `find` and similar), so those are not repeated.
+Why this is safe enough: the allowed read-only commands cannot change anything in the normal case, and everything that publishes, rewrites history, installs software, uses the network or is destructive still asks or is denied. `sort`, `uniq`, `tree` and `python3 -m json.tool` are deliberately not allowed (output flags, file operands, and `json.tool` can write files). `jq` can read files and the environment outside the repo but cannot write. `git worktree add` can target any path. Claude Code also already approves its own built-in read-only commands (`ls`, `cat`, `grep`, `find` and similar), so those are not repeated.
 
 What it costs: build and test **execute project code** with your privileges, and `git add` and `git commit` write local history (the git hooks still run). A project that does not trust its own code should remove those allow rules.
 
-To remove a rule, delete it from `permissions.allow` in the project's `.claude/settings.json` (`agentic-init` only adds missing rules, so it will re-add a removed one on the next run; put the same command under `ask` to keep it prompting). Details, known limits and the full rule lists: [docs/GUARDRAILS.md](docs/GUARDRAILS.md). Claude Code's rule syntax and evaluation order: https://code.claude.com/docs/en/permissions.
+To remove a rule, delete it from `permissions.allow` in the project's `.claude/settings.json` (`agentic-init` only adds missing rules, so a project that removes an allow rule gets it back on the next `agentic-init` run; to keep it prompting, move the same command into `ask` in the project's `.claude/settings.json`). Details, known limits and the full rule lists: [docs/GUARDRAILS.md](docs/GUARDRAILS.md). Claude Code's rule syntax and evaluation order: https://code.claude.com/docs/en/permissions.
 
 ## Use it
 
