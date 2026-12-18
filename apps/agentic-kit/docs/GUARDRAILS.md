@@ -22,7 +22,8 @@ What is protected, where it is enforced, and how it can be bypassed. "Layer" is 
 The guard **fails open**: if `python3` is missing or the input is unreadable it prints nothing, so normal permissions apply. A hook that fails or times out does not block by default in Claude Code.
 
 ## Known gaps
-- **Pattern matching on text.** The guard matches the command string. A command assembled from variables or encoded can evade it. Layers 3 and 4 are independent of it.
+- **Pattern matching on text.** The guard matches the command string with regexes. It recognises git global options between `git` and the subcommand (`-C`, `-c`, `--git-dir`, `--work-tree`, `--namespace`, `--attr-source`, `--config-env`, `--super-prefix` (each with `=value` or a separate argument), any other `--long-option[=value]`, `-p`), including quoted, escaped and variable-based values. It can still be evaded by: a quoted command name (`"git" push -f`), backslash-newline continuations, aliases set inline (`git -c alias.p=push p -f`), command substitution, `eval`, wrapper scripts, and `sh -c` with built-up strings. Layers 3 and 4 are independent of it.
+- **Permission rules are prefix matches.** The `Bash(git push*)` rules in `settings.json` do not match `git -C <dir> push`; the guard is the layer that catches those.
 - **`ask` in non-interactive runs.** When nobody can answer, an `ask` is treated by Claude Code as not approved.
 - **People.** Git hooks can be skipped with `--no-verify`; settings can be edited. These guard agents, not owners.
 - **Managed policy.** Organisations can restrict which hooks run (for example `allowManagedHooksOnly`); plugin hooks may then not run. The project permission rules and git hooks still apply.
