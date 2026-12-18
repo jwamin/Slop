@@ -11,9 +11,11 @@ Claude Code plugins (per the plugin docs) can ship agents, skills, hooks, MCP se
 | Block/ask on dangerous Bash commands | Yes, as a `PreToolUse` hook | `hooks/hooks.json`, `scripts/guard*` |
 | Vision board scan and distil | Yes, as a script on PATH and a skill | `bin/agentic-vision-scan`, `skills/vision/` |
 | The distilled design-language learnings | Yes, a kit file shipped to every project | `skills/ui/design-language.md` |
+| Swift style rules (naming, formatting, practices) | Yes, as a skill | `skills/swift-style/SKILL.md` |
 | The vision board's assets (images, fonts, palettes) | **No, by design.** One global folder outside every repo; only distilled learnings enter the kit | a folder in iCloud Drive/Dropbox, path in `AGENTIC_VISION_BOARD` or `~/.config/agentic-kit/vision-board` |
 | Always-on project instructions | **No.** A `CLAUDE.md` at the plugin root is not loaded as context | the project's `AGENTS.md`/`CLAUDE.md`, from `template/` |
 | Permission rules (`allow`/`ask`/`deny`) | **No.** A plugin's `settings.json` currently supports only `agent` and `subagentStatusLine` | the project's `.claude/settings.json`, merged by `agentic-init` |
+| Allowlist of safe commands (read-only git/gh/swift, build, test, local git) | **No.** Same limit as permission rules, so it ships in the template | `template/settings.json` `permissions.allow`, merged into the project's `.claude/settings.json` by `agentic-init` |
 | Git hooks (commit-msg, pre-commit) | **No.** They are git's, not Claude Code's, and must be in the repo so teammates get them | the project's `.githooks/`, copied by `agentic-init` |
 
 Vision board assets stay out of every repo because they are large, licensed by third parties, and change without a commit. Only distilled learnings enter the kit, in `skills/ui/design-language.md`, with no asset file names.

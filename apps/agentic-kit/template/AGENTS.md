@@ -6,6 +6,7 @@
 ## Build, test, run
 - TODO: the exact commands agents must use to build and test, each with a timeout.
 - TODO: anything flaky or environment-specific agents must know (simulators, ports, credentials, required env vars).
+- Swift projects: follow `skills/swift-style/SKILL.md` from the agentic-kit plugin; formatter/lint command: TODO (suggest `timeout 120 swift format lint --strict -r Sources Tests`). The project's own `.swift-format` overrides the skill.
 
 ## Code map
 - TODO: directories/modules and what lives where.
