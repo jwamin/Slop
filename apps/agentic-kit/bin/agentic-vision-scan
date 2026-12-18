@@ -1,26 +1,41 @@
 #!/usr/bin/env python3
-"""agentic-vision-scan: inventory a design vision board folder that lives outside the repo.
+"""agentic-vision-scan: inventory the global design vision board (a folder outside any repo).
 
-  agentic-vision-scan [--board PATH] [--project NAME] [--reviewed FILE] [--json] [--emit-reviewed] [--help]
+  agentic-vision-scan [--board PATH] [--reviewed FILE] [--json] [--emit-reviewed] [--help]
+  agentic-vision-scan --check-kit [--kit-repo PATH] [--json]
 
 Board: --board, else $AGENTIC_VISION_BOARD, else the first non-empty line of
 ${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/vision-board (leading ~ expanded). A path from
 the env or config file must be absolute or start with ~ (relative is rejected, exit 3).
 A board that is itself a symlink is followed; symlinks inside it are skipped.
-Project: --project, else the main repo name (works inside worktrees). Matching of project,
-_global and standard folder names is case-insensitive (like case-insensitive APFS).
-Scope: <board>/<project>/ (project), <board>/_global/ and the standard folders
-(images fonts palettes icons refs) and loose files in the board root (all global).
-Other top-level folders are other projects and are skipped. A project file overrides a
-global one with the same relative name; _global/ wins over a root standard folder.
-Reviewed state: --reviewed FILE (default <git top level or cwd>/docs/design-language/.vision-reviewed),
-one line per file: scope/relative/path<TAB>size (control characters in names become ?).
+The board is one flat folder for all projects: every file under it counts (recursive).
+Folder names hint the kind: icons/ svg = icon, palettes/ json/css/txt = palette,
+refs/links.md = link. Hidden files (except iCloud stubs), .DS_Store and the macOS Icon file are ignored.
+Reviewed state: --reviewed FILE (default ${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/vision-reviewed),
+one line per file: relative/path<TAB>size. Keys are NFC-normalised; backslash and control
+characters are written as \\\\ and \\xNN (\\uNNNN) so distinct names never collide. A reviewed file
+that is not a regular file (FIFO, device) or is over 8 MB is not read (explicit --reviewed:
+exit 64 for a non-regular file, warning and empty for too big). A reviewed file under the board
+is not listed.
 --emit-reviewed prints those lines for the scanned files (not-downloaded files keep their
 existing line). The script never writes any file and never reads file contents (only
-fc-scan for font names, and stat for sizes). Scans stop at 2000 files (project first).
-Exit: 0 ok, 2 no board configured, 3 board path missing/unreadable/relative, 64 usage error.
+fc-scan for font names, and stat for sizes). Scans stop at 2000 files (truncated; removed
+is then not reported). JSON keys: board, files (path, kind, size, status, downloaded,
+family, style), counts, not_downloaded, removed, symlinks_skipped, unreadable, duplicates_skipped,
+truncated. JSON values are raw (json escapes them); text output shows ? for control characters.
+--check-kit: find and validate the agentic-kit checkout that holds skills/ui/design-language.md.
+Kit repo: --kit-repo, else $AGENTIC_KIT_REPO, else the first non-empty line of
+${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/kit-repo (leading ~ expanded; must be absolute
+or start with ~). Checks: directory, git work tree, .claude-plugin/plugin.json name is
+agentic-kit. Prints kit_repo, branch (null if detached), dirty, has_design_language, version.
+Needs no board. Only read-only git commands are run, with a scrubbed GIT_* environment,
+core.fsmonitor/untrackedCache off, submodules ignored and every configured filter.*.clean
+replaced by cat. Residual risk: other hostile repo config could still run code, so only point
+--check-kit at a checkout you trust. A failing git command (corrupt index) exits 5.
+Exit: 0 ok, 2 no board configured, 3 board path missing/unreadable/relative, 4 no kit repo
+configured, 5 kit repo invalid (including a relative path), 64 usage error.
 """
-import json, os, re, subprocess, shutil, sys, unicodedata
+import json, os, re, stat, subprocess, shutil, sys, unicodedata
 
 IMAGE = set("png jpg jpeg gif webp heic heif avif tif tiff svg bmp".split())
 FONT = set("otf ttf ttc woff woff2".split())
@@ -29,7 +44,6 @@ PALETTE_DIR = set("json css txt".split())
 ICON = set("icns ico".split())
 DOC = set("md txt pdf rtf".split())
 LINK = set("webloc url".split())
-STD_DIRS = {"images", "fonts", "palettes", "icons", "refs"}
 KINDS = ["image", "font", "palette", "icon", "doc", "link", "other"]
 MAX_FILES = 2000
 SF_DATALESS = 0x40000000
@@ -38,11 +52,26 @@ def bad(c):
 
 
 def clean(s):
-    return "".join(c for c in s if not bad(c))
+    return "".join("?" if bad(c) else c for c in s)
+
+
+def trunc(s, n=200):
+    s = str(s)
+    return s if len(s) <= n else s[:n] + "..."
 
 
 def ckey(s):
-    return "".join("?" if bad(c) else c for c in s)
+    """Injective, single-line key: NFC, then backslash and control chars escaped."""
+    out = []
+    for c in unicodedata.normalize("NFC", s):
+        if c == "\\":
+            out.append("\\\\")
+        elif bad(c):
+            o = ord(c)
+            out.append("\\x%02x" % o if o < 0x100 else "\\u%04x" % o if o < 0x10000 else "\\U%08x" % o)
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 def usage(out):
@@ -82,29 +111,148 @@ def resolve_board(arg):
     return env
 
 
-def default_project():
-    try:
-        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True,
-                           text=True, timeout=10)
-        if r.returncode == 0 and r.stdout.strip():
-            name = os.path.basename(os.path.dirname(os.path.abspath(r.stdout.strip())))
-            if name:
-                return name
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return os.path.basename(os.getcwd())
+def cfg_dir():
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or
+                        os.path.join(os.path.expanduser("~"), ".config"), "agentic-kit")
 
 
 def default_reviewed():
-    rel = os.path.join("docs", "design-language", ".vision-reviewed")
+    return os.path.join(cfg_dir(), "vision-reviewed")
+
+
+READ_CAP = 1024 * 1024
+REVIEWED_CAP = 8 * 1024 * 1024
+
+
+class NotRegular(Exception):
+    pass
+
+
+class TooBig(Exception):
+    pass
+
+
+def read_capped(path, cap):
+    """Bytes of a regular file (symlinks followed), never blocking on FIFOs or devices."""
+    st = os.stat(path)
+    if not stat.S_ISREG(st.st_mode):
+        raise NotRegular(path)
+    if st.st_size > cap:
+        raise TooBig(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as f:
+        data = f.read(cap + 1)
+    if len(data) > cap:
+        raise TooBig(path)
+    return data
+
+
+def first_line(path):
     try:
-        r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
-                           text=True, timeout=10)
-        if r.returncode == 0 and r.stdout.strip():
-            return os.path.join(r.stdout.strip(), rel)
-    except (OSError, subprocess.SubprocessError):
+        for line in read_capped(path, READ_CAP).decode("utf-8", "replace").splitlines():
+            if line.strip():
+                return line.strip()
+    except (OSError, NotRegular, TooBig):
         pass
-    return rel
+    return ""
+
+
+def git_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    return env
+
+
+def git_ro(repo, *args, pre=()):
+    """Read-only git with a scrubbed environment and no config-driven helper commands."""
+    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
+    cmd += list(pre) + ["-C", repo] + list(args)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10,
+                          env=git_env())
+
+
+def filter_overrides(repo):
+    """-c options replacing every configured filter.<n>.clean/process by cat (status hashes
+    stat-dirty files through clean filters). Returns None if a name cannot be overridden."""
+    r = git_ro(repo, "config", "-z", "--name-only", "--get-regexp", r"^filter\.")
+    names = set()
+    for key in r.stdout.split("\0"):
+        m = re.match(r"^filter\.(.+)\.[^.]+$", key, re.S)
+        if m:
+            names.add(m.group(1))
+    out = []
+    for n in sorted(names):
+        if "=" in n or "\n" in n:
+            return None
+        out += ["-c", "filter.%s.clean=cat" % n, "-c", "filter.%s.process=" % n]
+    return out
+
+
+def check_kit(arg, as_json):
+    cfg = os.path.join(cfg_dir(), "kit-repo")
+    path, src = arg, "--kit-repo"
+    if not path:
+        path, src = os.environ.get("AGENTIC_KIT_REPO", "").strip(), "AGENTIC_KIT_REPO"
+    if not path:
+        path, src = first_line(cfg), cfg
+    if not path:
+        die(4, "no agentic-kit checkout configured.\n"
+               "Pass --kit-repo PATH, set AGENTIC_KIT_REPO, or put the path on one line in " + cfg)
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        die(5, "kit repo path from %s is relative (%s); use an absolute path or one starting with ~"
+            % (src, trunc(path)))
+    path = os.path.realpath(path)
+    if not os.path.isdir(path):
+        die(5, "kit repo path does not exist or is not a directory: " + trunc(path))
+
+    def git(*args, **kw):
+        try:
+            return git_ro(path, *args, **kw)
+        except (OSError, subprocess.SubprocessError) as ex:
+            die(5, "cannot run git in %s: %s" % (trunc(path), trunc(ex)))
+
+    r = git("rev-parse", "--is-inside-work-tree")
+    if r.returncode != 0 or r.stdout.strip() != "true":
+        die(5, "not a git work tree: " + trunc(path))
+    r = git("rev-parse", "--show-toplevel")
+    if r.returncode != 0 or os.path.realpath(r.stdout.strip()) != path:
+        die(5, "%s is not the top level of a git work tree (is it a subdirectory of another repo?)"
+            % trunc(path))
+    pj = os.path.join(path, ".claude-plugin", "plugin.json")
+    try:
+        meta = json.loads(read_capped(pj, READ_CAP).decode("utf-8"))
+        if not isinstance(meta, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, NotRegular, TooBig, ValueError, RecursionError) as ex:
+        die(5, "cannot read %s as a plugin manifest (%s); is this the agentic-kit repo?"
+            % (trunc(pj), trunc(type(ex).__name__ + ": " + str(ex))))
+    if meta.get("name") != "agentic-kit":
+        die(5, "%s has name %s, expected 'agentic-kit'" % (trunc(pj), trunc(repr(meta.get("name")))))
+    version = meta.get("version")
+    version = trunc(version) if isinstance(version, str) else None
+    r = git("symbolic-ref", "-q", "--short", "HEAD")
+    if r.returncode not in (0, 1):
+        die(5, "git symbolic-ref failed in %s: %s" % (trunc(path), trunc(r.stderr.strip())))
+    branch = r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+    ov = filter_overrides(path)
+    if ov is None:
+        die(5, "refusing to run git status: a filter name in the repo config cannot be neutralised")
+    r = git("status", "--porcelain", "--ignore-submodules=all", pre=ov)
+    if r.returncode != 0:
+        die(5, "git status failed in %s: %s" % (trunc(path), trunc(r.stderr.strip())))
+    dirty = bool(r.stdout.strip())
+    has_dl = os.path.isfile(os.path.join(path, "skills", "ui", "design-language.md"))
+    if as_json:
+        print(json.dumps({"kit_repo": path, "branch": branch, "dirty": dirty,
+                          "has_design_language": has_dl, "version": version}, indent=2))
+    else:
+        print("kit_repo: " + clean(path))
+        print("branch: " + (clean(branch) if branch else "(detached)"))
+        print("dirty: " + ("true" if dirty else "false"))
+        print("has_design_language: " + ("true" if has_dl else "false"))
+        print("version: " + (clean(version) if version else "(none)"))
+    return 0
 
 
 def classify(rel, ext):
@@ -126,22 +274,18 @@ def classify(rel, ext):
 
 
 class Scan:
-    def __init__(self):
+    def __init__(self, skip=None):
         self.files = []
         self.keys = {}
         self.symlinks = []
-        self.unreadable = []   # (scope, prefix) pairs
-        self.dups = []         # losers of duplicate keys
+        self.link_prefixes = []  # key prefixes of symlinks (maybe a replaced directory)
+        self.unreadable = []     # relative prefixes ending in /
+        self.dups = []           # skipped name collisions
         self.truncated = False
-        self.cut = []
+        self.skip = skip         # real path of a file to leave out (the reviewed state file)
 
-    def mark_cut(self, scope):
-        self.truncated = True
-        if scope not in self.cut:
-            self.cut.append(scope)
-
-    def entry(self, e, pre, scope):
-        """Shared per-file handling for walked and loose root files. False when the cap is hit."""
+    def entry(self, e, pre):
+        """Per-file handling. False when the cap is hit."""
         name = e.name
         rel, downloaded = pre + name, True
         if name.startswith(".") and name.endswith(".icloud") and len(name) > 8:
@@ -151,49 +295,55 @@ class Scan:
             rel, downloaded = pre + real, False
         elif name.startswith(".") or name == "Icon\r":
             return True
+        if self.skip and os.path.realpath(e.path) == self.skip:
+            return True
         try:
             st = os.lstat(e.path)
         except OSError:
             return True
         if getattr(st, "st_flags", 0) & SF_DATALESS:
             downloaded = False
-        key = scope + "/" + ckey(rel)
-        if key in self.keys:
-            self.dups.append(rel + " (duplicate of " + key + ")")
+        key = ckey(rel)
+        old = self.keys.get(key)
+        if old is not None and (old["downloaded"] or not downloaded):
+            if old["downloaded"] and not downloaded:
+                return True            # stub next to its downloaded twin
+            self.dups.append(rel + " (same key as " + old["path"] + ")")
             return True
-        if len(self.files) >= MAX_FILES:
-            self.mark_cut(scope)
+        if old is None and len(self.files) >= MAX_FILES:
+            self.truncated = True
             return False
         base = rel.rsplit("/", 1)[-1]
         ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
-        rec = {"path": rel, "scope": scope, "kind": classify(rel, ext), "size": st.st_size,
+        rec = {"path": rel, "kind": classify(rel, ext), "size": st.st_size,
                "status": "new", "downloaded": downloaded, "family": None, "style": None,
                "_abs": e.path, "_key": key}
+        if old is not None:            # downloaded file replaces its iCloud stub
+            self.files[next(i for i, f in enumerate(self.files) if f is old)] = rec
+        else:
+            self.files.append(rec)
         self.keys[key] = rec
-        self.files.append(rec)
         return True
 
-    def walk(self, base, prefix, scope):
-        if self.truncated:
-            self.mark_cut(scope)
-            return
-        stack = [(base, prefix)]
+    def walk(self, base):
+        stack = [(base, "")]
         while stack:
             d, pre = stack.pop()
             try:
                 entries = sorted(os.scandir(d), key=lambda e: e.name)
             except OSError:
-                self.unreadable.append((scope, pre))
+                self.unreadable.append(pre)
                 continue
             subdirs = []
             for e in entries:
                 if e.is_symlink():
-                    self.symlinks.append(scope + "/" + pre + e.name)
+                    self.symlinks.append(pre + e.name)
+                    self.link_prefixes.append(ckey(pre + e.name) + "/")
                 elif e.is_dir(follow_symlinks=False):
                     if not e.name.startswith("."):
                         subdirs.append((e.path, pre + e.name + "/"))
                 elif e.is_file(follow_symlinks=False):
-                    if not self.entry(e, pre, scope):
+                    if not self.entry(e, pre):
                         return
             stack.extend(reversed(subdirs))
 
@@ -218,19 +368,32 @@ def font_names(path):
 
 def load_reviewed(path, explicit):
     state = {}
-    if explicit and os.path.isdir(path):
-        die(64, "--reviewed is a directory: " + path)
+
+    def warn(why):
+        print("agentic-vision-scan: warning: cannot read reviewed file %s (%s); treating as empty"
+              % (clean(trunc(path)), clean(trunc(why))), file=sys.stderr)
+
     try:
-        with open(path, encoding="utf-8", errors="replace", newline="\n") as f:
-            for line in f:
-                line = line.rstrip("\n")
-                if "\t" in line:
-                    k, _, v = line.rpartition("\t")
-                    state[k] = v.strip()
+        data = read_capped(path, REVIEWED_CAP)
+    except FileNotFoundError as ex:
+        if explicit:
+            warn(ex.strerror)
+        return state
+    except NotRegular:
+        if explicit:
+            die(64, "--reviewed is not a regular file: " + trunc(path))
+        warn("not a regular file")
+        return state
+    except TooBig:
+        warn("larger than %d MB" % (REVIEWED_CAP // 1048576))
+        return state
     except OSError as ex:
-        if explicit or not isinstance(ex, FileNotFoundError):
-            print("agentic-vision-scan: warning: cannot read reviewed file %s (%s); treating as empty"
-                  % (clean(path), clean(str(ex.strerror))), file=sys.stderr)
+        warn(ex.strerror)
+        return state
+    for line in data.decode("utf-8", "replace").split("\n"):
+        if "\t" in line:
+            k, _, v = line.rpartition("\t")
+            state[unicodedata.normalize("NFC", k)] = v.strip()
     return state
 
 
@@ -242,82 +405,48 @@ def tilde(p):
 
 
 def main(argv):
-    board = project = reviewed = None
-    as_json = emit = False
+    board = reviewed = kit = None
+    as_json = emit = check = False
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("-h", "--help"):
             usage(sys.stdout); return 0
-        elif a in ("--board", "--project", "--reviewed"):
+        elif a in ("--board", "--reviewed", "--kit-repo"):
             if i + 1 >= len(argv):
                 die(64, a + " needs a value")
             v = argv[i + 1]; i += 1
             if a == "--board": board = v
-            elif a == "--project": project = v
+            elif a == "--kit-repo": kit = v
             else: reviewed = v
         elif a == "--json": as_json = True
         elif a == "--emit-reviewed": emit = True
+        elif a == "--check-kit": check = True
         else:
             die(64, "unknown option " + a + " (see --help)")
         i += 1
+    if check:
+        if board is not None or reviewed is not None or emit:
+            die(64, "--check-kit cannot be combined with board scan options")
+        return check_kit(kit, as_json)
+    if kit is not None:
+        die(64, "--kit-repo only applies with --check-kit")
 
     board = resolve_board(board)
     if not os.path.isdir(board):
         die(3, "vision board path does not exist or is not a directory: " + board)
     board = os.path.abspath(board)
-    if project is not None and (not project or "/" in project or project in (".", "..")):
-        die(64, "invalid --project name: " + project)
-    project = project or default_project()
-    pfold = project.casefold()
-
     try:
-        top = sorted(os.scandir(board), key=lambda e: e.name)
+        os.scandir(board).close()
     except OSError as ex:
         die(3, "cannot read vision board: %s" % ex)
-    sc = Scan()
-    skipped, proj_dirs, glob_dirs, std_dirs, loose = [], [], [], [], []
-    for e in top:
-        n = e.name
-        if e.is_symlink():
-            sc.symlinks.append("global/" + n)
-        elif e.is_dir(follow_symlinks=False):
-            if n.startswith("."):
-                continue
-            if n.casefold() == pfold:
-                proj_dirs.append(e)
-            elif n.casefold() == "_global":
-                glob_dirs.append(e)
-            elif n.casefold() in STD_DIRS:
-                std_dirs.append(e)
-            else:
-                skipped.append(n)
-        elif e.is_file(follow_symlinks=False):
-            loose.append(e)
-    for e in proj_dirs:
-        sc.walk(e.path, "", "project")
-    for e in glob_dirs:
-        sc.walk(e.path, "", "global")
-    for e in std_dirs:
-        sc.walk(e.path, e.name + "/", "global")
-    for e in loose:
-        if sc.truncated:
-            sc.mark_cut("global")
-            break
-        if not sc.entry(e, "", "global"):
-            break
-    files = sc.files
-
-    proj_names = {f["path"] for f in files if f["scope"] == "project"}
-    overridden = []
-    for f in files:
-        f["overridden"] = f["scope"] == "global" and f["path"] in proj_names
-        if f["overridden"]:
-            overridden.append(f["path"])
-    overridden.extend(sc.dups)
-
     explicit = reviewed is not None
-    state = load_reviewed(reviewed if explicit else default_reviewed(), explicit)
+    rpath = reviewed if explicit else default_reviewed()
+    state = load_reviewed(rpath, explicit)
+    rv, rb = os.path.realpath(rpath), os.path.realpath(board)
+    sc = Scan(skip=rv if rv.startswith(rb.rstrip(os.sep) + os.sep) else None)
+    sc.walk(board)
+    files = sc.files
     for f in files:
         key = f["_key"]
         if f["downloaded"]:
@@ -327,11 +456,14 @@ def main(argv):
             f["status"] = "unchanged" if key in state else "new"
         if f["kind"] == "font" and f["downloaded"]:
             f["family"], f["style"] = font_names(f["_abs"])
-    cut_prefixes = [sc_ + "/" + ckey(pre) for sc_, pre in sc.unreadable] + [c + "/" for c in sc.cut]
-    removed = sorted(k for k in state if k not in sc.keys
-                     and not any(k.startswith(pfx) for pfx in cut_prefixes))
+    cut_prefixes = [ckey(pre) for pre in sc.unreadable] + sc.link_prefixes
+    if sc.truncated:
+        removed = []   # unscanned files cannot be told apart from deleted ones
+    else:
+        removed = sorted(k for k in state if k not in sc.keys
+                         and not any(k.startswith(pfx) for pfx in cut_prefixes))
 
-    files.sort(key=lambda f: (f["scope"], f["path"]))
+    files.sort(key=lambda f: f["path"])
     if emit:
         lines = {}
         for f in files:
@@ -348,26 +480,23 @@ def main(argv):
     counts = {k: 0 for k in KINDS}
     for f in files:
         counts[f["kind"]] += 1
-    nd = [f["scope"] + "/" + f["path"] for f in files if not f["downloaded"]]
-    unreadable = [sc_ + "/" + pre for sc_, pre in sc.unreadable]
+    nd = [f["path"] for f in files if not f["downloaded"]]
 
     if as_json:
-        print(json.dumps({"board": board, "project": project, "files": files, "counts": counts,
-                          "not_downloaded": nd, "removed": removed, "overridden": overridden,
-                          "skipped_projects": skipped, "symlinks_skipped": sc.symlinks,
-                          "unreadable": unreadable, "truncated": sc.truncated,
-                          "truncated_scopes": sc.cut}, indent=2))
+        print(json.dumps({"board": board, "files": files, "counts": counts,
+                          "not_downloaded": nd, "removed": removed,
+                          "symlinks_skipped": sc.symlinks, "unreadable": sc.unreadable,
+                          "duplicates_skipped": sc.dups, "truncated": sc.truncated}, indent=2))
         return 0
 
-    out = ["board: " + clean(tilde(board)), "project: " + clean(project)]
+    out = ["board: " + clean(tilde(board))]
     if not files:
-        out.append("The board is empty (no files found for global or this project).")
+        out.append("The board is empty (no files found).")
     else:
         out.append("files: %d (%s)" % (len(files), ", ".join(
             "%s %d" % (k, counts[k]) for k in KINDS if counts[k])))
     if sc.truncated:
-        out.append("truncated: stopped at %d files; scopes cut off: %s"
-                   % (MAX_FILES, ", ".join(sc.cut)))
+        out.append("truncated: stopped at %d files; removed files are not reported" % MAX_FILES)
 
     def section(title, items):
         if items:
@@ -378,16 +507,15 @@ def main(argv):
         extra = ""
         if f["kind"] == "font" and f["family"]:
             extra = " [%s%s]" % (f["family"], " / " + f["style"] if f["style"] else "")
-        return "%s/%s%s" % (f["scope"], f["path"], extra)
+        return f["path"] + extra
 
     section("new", [label(f) for f in files if f["status"] == "new"])
     section("changed", [label(f) for f in files if f["status"] == "changed"])
     section("not downloaded", nd)
     section("removed", removed)
-    section("overridden", overridden)
-    section("skipped projects", skipped)
     section("symlinks skipped", sc.symlinks)
-    section("unreadable folders", unreadable)
+    section("unreadable folders", sc.unreadable)
+    section("skipped (name collision)", sc.dups)
     print("\n".join(out))
     return 0
 
