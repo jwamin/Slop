@@ -62,6 +62,12 @@ ASK_BARE = [
      "git commit --no-verify/-n/--amend skips hooks or rewrites history; confirm first"),
 ]
 ASK += [
+    (r"\bgit\b[^;&|\n]*\s(?:-c\s*|--config-env(?:=|\s+))[\"']?core\.(?:hooksPath|fsmonitor|sshCommand|editor|pager|askPass|gitProxy)\b",
+     "setting hook/command-execution git config inline can bypass hooks; confirm first"),
+    (GIT + r"config\b[^;&|\n]*\score\.(?:hooksPath|fsmonitor|sshCommand|editor|pager|askPass|gitProxy)\b",
+     "changing hook/command-execution git config needs confirmation"),
+    (GIT + r"(?:diff|log|show|blame|format-patch)\b[^;&|\n]*\s--output(?![\w-])", "--output writes a file; confirm first"),
+    (GIT + r"format-patch\b[^;&|\n]*\s(?:--output-directory|(?-i:-o))(?![\w-])", "format-patch -o writes files; confirm first"),
     (GIT + r"clean\b", "git clean deletes untracked files"),
     (GIT + r"stash\s+(?:drop|clear)\b", "dropping stashes discards work"),
     (CMDPOS + r"swift\s+package\s+(?:resolve|update)\b", "resolving or updating packages fetches code"),
