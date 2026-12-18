@@ -162,5 +162,76 @@ git commit -q -m "b" 2>/dev/null && fail "deny-paths ignored" || ok
 git rm -q --cached build/o.bin
 git add a.txt agentic.deny-paths && git commit -q -m "clean again" && ok || fail "clean commit blocked"
 
+# --- 5. agentic-vision-scan ---
+vs="$here/bin/agentic-vision-scan"
+vh="$tmp/vhome"; mkdir -p "$vh/.config/agentic-kit" "$tmp/vwork"
+vrun() { (cd "$tmp/vwork" && HOME="$vh" XDG_CONFIG_HOME="$vh/.config" env -u AGENTIC_VISION_BOARD "$@"); }
+vb="$tmp/board"; mkdir -p "$vb/_global/icons" "$vb/_global/fonts" "$vb/_global/palettes" "$vb/_global/refs" "$vb/proj1" "$vb/otherproj" "$vb/.hidden"
+echo x > "$vb/_global/shot.png"; echo x > "$vb/_global/dupe.png"; echo y > "$vb/proj1/dupe.png"
+echo '<svg/>' > "$vb/_global/icons/logo.svg"; echo '<svg/>' > "$vb/_global/plain.SVG"
+echo f > "$vb/_global/fonts/Face.ttf"; echo '{}' > "$vb/_global/palettes/brand.json"
+echo '- a' > "$vb/_global/refs/links.md"; echo n > "$vb/_global/notes.md"; echo z > "$vb/_global/blob.xyz"
+echo h > "$vb/_global/.secret"; echo h > "$vb/_global/.DS_Store"; echo h > "$vb/.hidden/x.png"; echo h > "$vb/otherproj/o.png"
+echo st > "$vb/_global/.photo.png.icloud"; ln -s "$vb/_global/shot.png" "$vb/_global/link.png"
+echo l > "$vb/loose.png"
+vj() { vrun "$vs" --board "$vb" --project proj1 --json "$@"; }
+vq() { python3 -c 'import json,sys; d=json.load(sys.stdin); '"$1"; }
+# board resolution and exit codes
+vrun "$vs" --help >/dev/null && ok || fail "vision --help"
+vrun "$vs" >/dev/null 2>&1; [ $? -eq 2 ] && ok || fail "vision no config should exit 2"
+vrun "$vs" --board "$tmp/nope" >/dev/null 2>&1; [ $? -eq 3 ] && ok || fail "vision missing path should exit 3"
+vrun "$vs" --board "$vb/loose.png" >/dev/null 2>&1; [ $? -eq 3 ] && ok || fail "vision file path should exit 3"
+mkdir -p "$tmp/vb_env" "$tmp/vb_cfg" "$tmp/vb_arg"
+echo "$tmp/vb_cfg" > "$vh/.config/agentic-kit/vision-board"
+vrun "$vs" --json | vq 'sys.exit(d["board"]!="'"$tmp"'/vb_cfg")' && ok || fail "vision board from config file"
+(cd "$tmp/vwork" && HOME="$vh" XDG_CONFIG_HOME="$vh/.config" AGENTIC_VISION_BOARD="$tmp/vb_env" "$vs" --json) | vq 'sys.exit(d["board"]!="'"$tmp"'/vb_env")' && ok || fail "vision env beats config"
+(cd "$tmp/vwork" && HOME="$vh" XDG_CONFIG_HOME="$vh/.config" AGENTIC_VISION_BOARD="$tmp/vb_env" "$vs" --board "$tmp/vb_arg" --json) | vq 'sys.exit(d["board"]!="'"$tmp"'/vb_arg")' && ok || fail "vision --board beats env"
+printf '\n~/vb_home\n' > "$vh/.config/agentic-kit/vision-board"; mkdir -p "$vh/vb_home"
+vrun "$vs" | grep -q '^board: ~/vb_home' && ok || fail "vision ~ expansion / collapse"
+rm "$vh/.config/agentic-kit/vision-board"
+vrun "$vs" --board "$tmp/vb_arg" | grep -qi 'empty' && ok || fail "vision empty board not reported"
+vrun "$vs" --board "$tmp/vb_arg" >/dev/null; [ $? -eq 0 ] && ok || fail "vision empty board exit"
+# classification and scoping
+kind() { vj | vq 'print([f["kind"] for f in d["files"] if f["path"]=="'"$1"'"][0])'; }
+[ "$(kind shot.png)" = image ] && ok || fail "vision image kind"
+[ "$(kind fonts/Face.ttf)" = font ] && ok || fail "vision font kind"
+[ "$(kind palettes/brand.json)" = palette ] && ok || fail "vision palette kind"
+[ "$(kind icons/logo.svg)" = icon ] && ok || fail "vision icon svg kind"
+[ "$(kind plain.SVG)" = image ] && ok || fail "vision svg outside icons is image"
+[ "$(kind refs/links.md)" = link ] && ok || fail "vision link kind"
+[ "$(kind notes.md)" = doc ] && ok || fail "vision doc kind"
+[ "$(kind blob.xyz)" = other ] && ok || fail "vision other kind"
+vj | vq 'n=[f["path"] for f in d["files"]]; sys.exit(any(x.startswith(".") or "DS_Store" in x or "secret" in x or x=="x.png" for x in n))' && ok || fail "vision hidden files listed"
+vj | vq 'f=[f for f in d["files"] if f["path"]=="photo.png"]; sys.exit(not (f and f[0]["downloaded"] is False and f[0]["kind"]=="image") or not d["not_downloaded"])' && ok || fail "vision icloud stub"
+vj | vq 'sys.exit(d["skipped_projects"]!=["otherproj"] or any(f["path"]=="o.png" for f in d["files"]))' && ok || fail "vision other project skipped"
+vj | vq 'g=[f for f in d["files"] if f["path"]=="dupe.png"]; sys.exit(sorted((f["scope"],f["overridden"]) for f in g)!=[("global",True),("project",False)] or d["overridden"]!=["dupe.png"])' && ok || fail "vision project overrides global"
+vj | vq 'sys.exit(not any("link.png" in s for s in d["symlinks_skipped"]) or any(f["path"]=="link.png" for f in d["files"]))' && ok || fail "vision symlink skipped"
+vj | vq 'sys.exit([f["scope"] for f in d["files"] if f["path"]=="loose.png"]!=["global"])' && ok || fail "vision loose root file is global"
+vj | vq 'sys.exit(not all(k in d for k in "board project files counts not_downloaded removed skipped_projects symlinks_skipped truncated".split()) or d["truncated"] is not False or d["counts"]["image"]<3)' && ok || fail "vision json keys"
+if command -v fc-scan >/dev/null; then
+  cp /System/Library/Fonts/Supplemental/Arial.ttf "$vb/_global/fonts/Face.ttf" 2>/dev/null || cp "$(fc-list : file | head -1 | sed 's/: *$//')" "$vb/_global/fonts/Face.ttf" 2>/dev/null
+  vj | vq 'f=[f for f in d["files"] if f["path"]=="fonts/Face.ttf"][0]; sys.exit(not f["family"] if f["size"]>10 else 0)' && ok || fail "vision font family via fc-scan"
+else echo "NOTE: fc-scan not found; skipping vision font family test"; fi
+# reviewed state
+vr="$tmp/reviewed"
+printf 'global/shot.png\t%s\nglobal/notes.md\t999\nglobal/gone.png\t3\n' "$(wc -c < "$vb/_global/shot.png" | tr -d ' ')" > "$vr"
+vj --reviewed "$vr" | vq 's={f["path"]:f["status"] for f in d["files"] if f["scope"]=="global"}; sys.exit(s["shot.png"]!="unchanged" or s["notes.md"]!="changed" or s["blob.xyz"]!="new" or d["removed"]!=["global/gone.png"])' && ok || fail "vision reviewed new/changed/unchanged/removed"
+vj --reviewed "$tmp/none" | vq 'sys.exit(any(f["status"]!="new" for f in d["files"]))' && ok || fail "vision missing reviewed file means all new"
+# read-only and emit-reviewed
+before=$(cd "$vb" && find . | sort; cd "$tmp/vwork" && find . | sort)
+em=$(vrun "$vs" --board "$vb" --project proj1 --emit-reviewed)
+after=$(cd "$vb" && find . | sort; cd "$tmp/vwork" && find . | sort)
+[ "$before" = "$after" ] && ok || fail "vision scan wrote files"
+echo "$em" | grep -qP '^global/shot\.png\t\d+$' 2>/dev/null || echo "$em" | grep -q "^global/shot.png$(printf '\t')[0-9][0-9]*$" && ok || fail "vision emit-reviewed format"
+! echo "$em" | grep -q 'photo' && [ "$(echo "$em" | sort)" = "$em" ] && ok || fail "vision emit-reviewed excludes stubs / sorted"
+vrun "$vs" --board "$vb" --project proj1 --json >/dev/null; vrun "$vs" --board "$vb" --project proj1 >/dev/null
+after=$(cd "$vb" && find . | sort; cd "$tmp/vwork" && find . | sort)
+[ "$before" = "$after" ] && ok || fail "vision text/json scan wrote files"
+# control characters in names
+cb="$tmp/cboard"; mkdir "$cb"; touch "$cb/$(printf 'bad\033[31mname.png')"
+vrun "$vs" --board "$cb" | LC_ALL=C grep -q "$(printf '\033')" && fail "vision control char in text output" || ok
+vrun "$vs" --board "$cb" | grep -q 'bad.*name.png' && ok || fail "vision cleaned name missing"
+cd "$proj"
+
 echo "passed: $passes, failed: $fails"
 [ $fails -eq 0 ]
