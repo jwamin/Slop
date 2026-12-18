@@ -1,6 +1,6 @@
 # Retrofuturism design rules
 
-Used by the `designer` and `ux-expert` agents unless the project's own `AGENTS.md` "Design" section says otherwise.
+Used by the `designer` and `ux-expert` agents. Precedence: the project's `AGENTS.md` "Design" section, then `docs/design-language/VISION.md` if present (it refines this house style), then this file.
 
 ## Rule
 Every app has **one design system** (tokens plus a short `DESIGN.md`) and **a suitable icon**. UI code uses tokens, never one-off values.
@@ -29,3 +29,4 @@ One bold shape or letterform on a colour block, from the palette. Readable at th
 - [ ] Targets are at least 44pt / 44px; works at large text sizes; motion respects reduced-motion.
 - [ ] Icon exists, is on-palette, and reads at the smallest size.
 - [ ] Empty, loading and error states are designed, not default.
+- [ ] Matches docs/design-language/VISION.md (palette, type, shapes, Don'ts) when it exists; departures are reported, not silent.

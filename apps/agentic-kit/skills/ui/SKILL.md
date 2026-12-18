@@ -4,7 +4,7 @@ description: Run a UI change through the designer and ux-expert roles in iterati
 Orchestrate the UI change below. You are the orchestrator. Read the project's `AGENTS.md` first (build/test commands, Shared files, Protected paths, "Design" section) and obey it. House style and rules: `skills/ui/retrofuturism.md` in this plugin; a project "Design" section overrides it.
 
 ## 1. Plan
-Spawn `agentic-kit:architect` with the goal. Ask it to mark each task `ui` or `non-ui`, and for `ui` tasks to list the design tokens file, `DESIGN.md`, components and icon files the task may touch. Treat the design tokens file as a Shared file. Show the plan and **wait for approval**.
+Spawn `agentic-kit:architect` with the goal. Ask it to mark each task `ui` or `non-ui`, and for `ui` tasks to list the design tokens file, `DESIGN.md`, components and icon files the task may touch. Treat the design tokens file as a Shared file. Show the plan and **wait for approval**. If `docs/design-language/VISION.md` is missing, tell the user and offer `/agentic-kit:vision` first, but do not block. When it exists, pass its path to the designer and ux-expert in their task text.
 
 ## 2. Branch
 One worktree and `task/<name>` branch per task, as in `/agentic-kit:workflow`. UI tasks that share the tokens file or `DESIGN.md` run one after another.
@@ -23,4 +23,4 @@ Report per task: branch, commits, rounds used, UX verdict and unresolved minors,
 
 Escalate to the user for taste decisions that change the palette or icon concept, when a requirement is ambiguous, or when a change would be hard to reverse.
 
-If a section of the project's AGENTS.md is missing, tell the user and have each subagent apply its fallback: missing Protected paths or Shared files are treated as empty and reported (tasks touching the same file are still sequenced), and missing build/test commands mean stop and ask, never guess. A missing Design section means use `skills/ui/retrofuturism.md`. If there is no AGENTS.md, suggest `/agentic-kit:init`.
+If a section of the project's AGENTS.md is missing, tell the user and have each subagent apply its fallback: missing Protected paths or Shared files are treated as empty and reported (tasks touching the same file are still sequenced), and missing build/test commands mean stop and ask, never guess. A missing Design section means use `skills/ui/retrofuturism.md`; a missing `docs/design-language/VISION.md` also means use `skills/ui/retrofuturism.md`, and mention it in the hand-over. If there is no AGENTS.md, suggest `/agentic-kit:init`.
