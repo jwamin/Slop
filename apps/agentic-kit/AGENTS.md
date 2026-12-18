@@ -10,10 +10,10 @@
 
 ## Code map
 - `.claude-plugin/` plugin and marketplace manifests.
-- `agents/` the four role subagents (architect, implementer, tester, reviewer).
-- `skills/` `init` and `workflow` playbooks (instructions only).
+- `agents/` the six role subagents (architect, implementer, tester, reviewer, designer, ux-expert).
+- `skills/` `init`, `workflow`, `ui` and `vision` playbooks (instructions only; `ui` also holds the design style files).
 - `hooks/hooks.json`, `scripts/guard-bash.sh`, `scripts/guard_bash.py` the PreToolUse Bash guard.
-- `bin/agentic-init` installer that copies `template/` into a target project.
+- `bin/agentic-init` installer that copies `template/` into a target project; `bin/agentic-vision-scan` read-only vision board inventory and kit checkout check.
 - `template/` files installed into projects (AGENTS.md, CLAUDE.md, deny-paths, githooks, settings.json).
 - `docs/` architecture and guardrail notes; `tests/test.sh` the test suite.
 - `.githooks/`, `AGENTS.md`, `CLAUDE.md`, `agentic.deny-paths`, `.claude/settings.json` at the root are this repo's own installed copy of the kit.

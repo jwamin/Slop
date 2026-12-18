@@ -25,7 +25,7 @@ Agents must not edit these. Also add `Edit(...)` and `Write(...)` entries under 
 House style is retrofuturism: bright flat colour blocks, very large type, consistent proportions, fun. Rule: every app has one design system (tokens plus `DESIGN.md`) and a suitable icon; UI code uses tokens, never one-off values. Details and checklist: `skills/ui/retrofuturism.md` in the agentic-kit plugin.
 - Design tokens file: TODO
 - Icon source: TODO
-- Design language: docs/design-language/VISION.md (distilled from the vision board by /agentic-kit:vision; assets are not in the repo)
+- Design language: comes from the agentic-kit plugin (`skills/ui/design-language.md`, maintained with /agentic-kit:vision). Record only project deviations in this section.
 
 ## Roles
 Subagents provided by the `agentic-kit` plugin (invoke as `agentic-kit:<role>`). The main session is the orchestrator.

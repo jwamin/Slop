@@ -10,12 +10,13 @@ Claude Code plugins (per the plugin docs) can ship agents, skills, hooks, MCP se
 | Step-by-step playbook | Yes, as a skill | `skills/workflow/` |
 | Block/ask on dangerous Bash commands | Yes, as a `PreToolUse` hook | `hooks/hooks.json`, `scripts/guard*` |
 | Vision board scan and distil | Yes, as a script on PATH and a skill | `bin/agentic-vision-scan`, `skills/vision/` |
-| The vision board's assets (images, fonts, palettes) | **No, by design.** They stay outside the repo; only the distilled `docs/design-language/VISION.md` is committed | a folder in iCloud Drive/Dropbox, per project `docs/design-language/` |
+| The distilled design-language learnings | Yes, a kit file shipped to every project | `skills/ui/design-language.md` |
+| The vision board's assets (images, fonts, palettes) | **No, by design.** One global folder outside every repo; only distilled learnings enter the kit | a folder in iCloud Drive/Dropbox, path in `AGENTIC_VISION_BOARD` or `~/.config/agentic-kit/vision-board` |
 | Always-on project instructions | **No.** A `CLAUDE.md` at the plugin root is not loaded as context | the project's `AGENTS.md`/`CLAUDE.md`, from `template/` |
 | Permission rules (`allow`/`ask`/`deny`) | **No.** A plugin's `settings.json` currently supports only `agent` and `subagentStatusLine` | the project's `.claude/settings.json`, merged by `agentic-init` |
 | Git hooks (commit-msg, pre-commit) | **No.** They are git's, not Claude Code's, and must be in the repo so teammates get them | the project's `.githooks/`, copied by `agentic-init` |
 
-Vision board assets live outside the repo because they are large, often licensed by someone else, and change without a commit; the repo keeps only the written learnings.
+Vision board assets stay out of every repo because they are large, licensed by third parties, and change without a commit. Only distilled learnings enter the kit, in `skills/ui/design-language.md`, with no asset file names.
 
 So: the **plugin** is the shared, versioned, updatable part, and the **template** (installed by `agentic-init`) is the small set of files that must belong to each project and can be edited there.
 
