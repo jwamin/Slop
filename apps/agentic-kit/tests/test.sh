@@ -208,7 +208,7 @@ vj | vq 'n=[f["path"] for f in d["files"]]; sys.exit(any(x.startswith(".") or "D
 vj | vq 'f=[f for f in d["files"] if f["path"]=="photo.png"]; sys.exit(not (f and f[0]["downloaded"] is False and f[0]["kind"]=="image") or d["not_downloaded"]!=["photo.png"])' && ok || fail "vision icloud stub"
 vj | vq 'sys.exit(d["symlinks_skipped"]!=["link.png"] or any(f["path"]=="link.png" for f in d["files"]))' && ok || fail "vision symlink skipped"
 vj | vq 'p=[f["path"] for f in d["files"]]; sys.exit(p!=sorted(p))' && ok || fail "vision file order is sorted"
-vj | vq 'sys.exit(sorted(d)!=sorted("board files counts not_downloaded removed symlinks_skipped unreadable truncated".split()) or d["truncated"] is not False or d["counts"]["image"]<4 or any("scope" in f or "overridden" in f for f in d["files"]))' && ok || fail "vision json keys"
+vj | vq 'sys.exit(sorted(d)!=sorted("board files counts not_downloaded removed symlinks_skipped unreadable duplicates_skipped truncated".split()) or d["truncated"] is not False or d["counts"]["image"]<4 or any("scope" in f or "overridden" in f for f in d["files"]))' && ok || fail "vision json keys"
 if command -v fc-scan >/dev/null; then
   fsrc=$(fc-list : file 2>/dev/null | sed 's/: *$//' | grep -iE '\.(ttf|otf)$' | head -1)
   if [ -n "$fsrc" ] && cp "$fsrc" "$vb/fonts/Face.ttf" 2>/dev/null; then
@@ -285,62 +285,150 @@ else
   vrun "$vs" --board "$ub" --reviewed "$tmp/unr_state" --json | vq 'sys.exit(0 if d["unreadable"]==["locked/"] and d["removed"]==["open/gone.png"] else 1)' && ok || fail "vision unreadable dir handling"
 fi
 chmod 755 "$ub/locked"
+# strong read-only check: content hashes and mtimes of everything (board, work dir, HOME)
+snap() { python3 -I -c '
+import os, sys, hashlib
+for root, dirs, files in os.walk(sys.argv[1]):
+    for n in sorted(dirs + files):
+        p = os.path.join(root, n); st = os.lstat(p)
+        h = hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.isfile(p) and not os.path.islink(p) else "-"
+        print(os.path.relpath(p, sys.argv[1]), h, st.st_mtime_ns)' "$1" | sort; }
+sb1=$(snap "$vb"; snap "$tmp/vwork"; snap "$vh")
+vrun "$vs" --board "$vb" >/dev/null; vrun "$vs" --board "$vb" --json >/dev/null; vrun "$vs" --board "$vb" --emit-reviewed >/dev/null
+[ -n "$sb1" ] && [ "$sb1" = "$(snap "$vb"; snap "$tmp/vwork"; snap "$vh")" ] && ok || fail "vision scan changed content or mtimes"
+# iCloud stub must not hide its downloaded twin, in either sort order
+tw="$tmp/twinboard"; mkdir "$tw"; printf 'abcde' > "$tw/x.png"; echo st > "$tw/.x.png.icloud"; printf 'abcde' > "$tw/-a.png"; echo st > "$tw/.-a.png.icloud"
+printf 'x.png\t3\n-a.png\t3\n' > "$tmp/tw_state"
+vrun "$vs" --board "$tw" --reviewed "$tmp/tw_state" --json | vq 'g={f["path"]:f for f in d["files"]}; sys.exit(0 if len(d["files"])==2 and all(f["downloaded"] and f["size"]==5 and f["status"]=="changed" for f in g.values()) and d["not_downloaded"]==[] and not d["duplicates_skipped"] else 1)' && ok || fail "vision stub hides downloaded twin"
+[ "$(vrun "$vs" --board "$tw" --reviewed "$tmp/tw_state" --emit-reviewed | sort | tr '\n\t' ' ')" = "$(printf -- '-a.png\t5\nx.png\t5\n' | tr '\n\t' ' ')" ] && ok || fail "vision emit uses real size of twin"
+# keys are injective: control chars, literal ?, literal backslash escapes never collide
+kb="$tmp/keyboard"; mkdir "$kb"
+python3 -c '
+import sys
+for n in ["a\x01b.png", "a\x02b.png", "a?b.png", "a\\x01b.png", "a\\\\b.png", "a\\b.png"]: open(sys.argv[1] + "/" + n, "w").close()' "$kb"
+vrun "$vs" --board "$kb" --emit-reviewed > "$tmp/key_state"
+[ "$(wc -l < "$tmp/key_state" | tr -d ' ')" -eq 6 ] && ok || fail "vision keys must stay distinct"
+vrun "$vs" --board "$kb" --reviewed "$tmp/key_state" --json | vq 'sys.exit(0 if len(d["files"])==6 and all(f["status"]=="unchanged" for f in d["files"]) and not d["removed"] and not d["duplicates_skipped"] else 1)' && ok || fail "vision injective keys round trip"
+# NFC: a state key in NFD matches a file whose name is NFC
+nb="$tmp/nfcboard"; mkdir "$nb"; python3 -c 'import sys,unicodedata; open(sys.argv[1]+"/"+unicodedata.normalize("NFC","\u00e9.png"),"w").close(); open(sys.argv[2],"w",encoding="utf-8").write(unicodedata.normalize("NFD","\u00e9.png")+"\t0\n")' "$nb" "$tmp/nfc_state"
+vrun "$vs" --board "$nb" --reviewed "$tmp/nfc_state" --json | vq 'sys.exit(0 if len(d["files"])==1 and d["files"][0]["status"]=="unchanged" and not d["removed"] else 1)' && ok || fail "vision NFC key normalisation"
+# JSON carries raw values; text shows ? for control characters
+vrun "$vs" --board "$cb" --json | vq 'sys.exit(0 if any("\x1b" in f["path"] for f in d["files"]) else 1)' && ok || fail "vision json should keep raw names"
+vrun "$vs" --board "$cb" | grep -q 'bad?\[31mname.png' && ok || fail "vision text should show ? for control chars"
+# the reviewed file inside the board is not listed
+rb2="$tmp/rvboard"; mkdir "$rb2"; echo x > "$rb2/a.png"; printf 'a.png\t2\n' > "$rb2/state.txt"
+vrun "$vs" --board "$rb2" --reviewed "$rb2/state.txt" --json | vq 'sys.exit(0 if [f["path"] for f in d["files"]]==["a.png"] and d["files"][0]["status"]=="unchanged" else 1)' && ok || fail "vision reviewed file under the board is listed"
+# a directory replaced by a symlink: its old reviewed files are not "removed"
+lb="$tmp/linkboard"; mkdir -p "$lb" "$tmp/linktarget"; ln -s "$tmp/linktarget" "$lb/d"; echo x > "$lb/k.png"
+printf 'd/old.png\t1\ngone.png\t1\n' > "$tmp/link_state"
+vrun "$vs" --board "$lb" --reviewed "$tmp/link_state" --json | vq 'sys.exit(0 if d["removed"]==["gone.png"] else 1)' && ok || fail "vision replaced-by-symlink dir reported removed"
+# FIFO or oversized reviewed file must not hang
+mkfifo "$tmp/rev_fifo"
+vrun timeout 10 "$vs" --board "$vb" --reviewed "$tmp/rev_fifo" >/dev/null 2>&1; [ $? -eq 64 ] && ok || fail "vision FIFO --reviewed should exit 64 without hanging"
+vh4="$tmp/vhome4"; mkdir -p "$vh4/.config/agentic-kit"; mkfifo "$vh4/.config/agentic-kit/vision-reviewed"
+(cd "$tmp/vwork" && HOME="$vh4" XDG_CONFIG_HOME="$vh4/.config" timeout 10 "$vs" --board "$vb" 2>"$tmp/fifo_err" >/dev/null); [ $? -eq 0 ] && grep -qi warning "$tmp/fifo_err" && ok || fail "vision FIFO default reviewed should warn and continue"
+head -c 9000000 /dev/zero > "$tmp/rev_big"
+vrun timeout 20 "$vs" --board "$vb" --reviewed "$tmp/rev_big" 2>&1 >/dev/null | grep -qi warning && ok || fail "vision oversized reviewed should warn"
 # nothing written anywhere, including HOME and the config dir
 hb=$(cd "$vh" && find . | sort)
 vrun "$vs" --board "$vb" --json >/dev/null; vrun "$vs" --board "$vb" --emit-reviewed >/dev/null
 [ "$hb" = "$(cd "$vh" && find . | sort)" ] && ok || fail "vision scan wrote into HOME"
 
 # --- 5c. agentic-vision-scan --check-kit ---
-kitmk() { # kitmk DIR NAME: temp git repo with a plugin.json
+kithome="$tmp/kithome"; mkdir -p "$kithome"
+kgit() { local d=$1; shift; HOME="$kithome" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$d" "$@"; }
+kitmk() { # kitmk DIR NAME: hermetic temp git repo with a plugin.json
   mkdir -p "$1/.claude-plugin"; printf '{"name":"%s","version":"x"}\n' "$2" > "$1/.claude-plugin/plugin.json"
-  (cd "$1" && git init -q -b main && git add -A && git commit -q -m init) >/dev/null 2>&1
+  kgit "$1" init -q -b main >/dev/null 2>&1; kgit "$1" add -A >/dev/null 2>&1; kgit "$1" commit -q -m init >/dev/null 2>&1
 }
-kr="$tmp/kitrepo"; kitmk "$kr" agentic-kit
+rp() { (cd "$1" && pwd -P); }
+kr="$tmp/kitrepo"; kitmk "$kr" agentic-kit; krr=$(rp "$kr")
 kh="$tmp/khome"; mkdir -p "$kh/.config/agentic-kit"
 krun() { (cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" env -u AGENTIC_VISION_BOARD -u AGENTIC_KIT_REPO "$@"); }
 krun "$vs" --check-kit >/dev/null 2>"$tmp/k_err"; [ $? -eq 4 ] && ok || fail "check-kit no config should exit 4"
-grep -q -- '--kit-repo' "$tmp/k_err" && grep -q AGENTIC_KIT_REPO "$tmp/k_err" && grep -q 'kit-repo' "$tmp/k_err" && ok || fail "check-kit exit 4 message should explain how to configure"
-krun "$vs" --check-kit --kit-repo "$kr" --json | vq 'sys.exit(0 if d["kit_repo"]=="'"$kr"'" and d["branch"]=="main" and d["dirty"] is False and d["has_design_language"] is False and d["version"]=="x" else 1)' && ok || fail "check-kit valid fixture json"
+grep -q -- '--kit-repo' "$tmp/k_err" && grep -q AGENTIC_KIT_REPO "$tmp/k_err" && ok || fail "check-kit exit 4 message should explain how to configure"
+krun "$vs" --check-kit --kit-repo "$kr" --json | vq 'sys.exit(0 if d["kit_repo"]=="'"$krr"'" and d["branch"]=="main" and d["dirty"] is False and d["has_design_language"] is False and d["version"]=="x" else 1)' && ok || fail "check-kit valid fixture json"
 krun "$vs" --check-kit --kit-repo "$kr" | grep -q '^branch: main$' && ok || fail "check-kit text output"
-krun "$vs" --check-kit --kit-repo "$kr" >/dev/null; [ $? -eq 0 ] && ok || fail "check-kit valid should exit 0"
-# check-kit needs no board (none configured in $kh) and ignores one
-krun "$vs" --check-kit --kit-repo "$kr" >/dev/null 2>&1 && ok || fail "check-kit must work with no board configured"
+# check-kit needs no board (none configured in $kh): exit 0 and real output
+out=$(krun "$vs" --check-kit --kit-repo "$kr" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ -n "$out" ]; } && ok || fail "check-kit must work with no board configured (rc=$rc)"
 # has_design_language and dirty
 mkdir -p "$kr/skills/ui"; echo d > "$kr/skills/ui/design-language.md"
 krun "$vs" --check-kit --kit-repo "$kr" --json | vq 'sys.exit(0 if d["has_design_language"] is True and d["dirty"] is True else 1)' && ok || fail "check-kit dirty + has_design_language"
-(cd "$kr" && git add -A && git commit -q -m dl) >/dev/null 2>&1
+kgit "$kr" add -A >/dev/null 2>&1; kgit "$kr" commit -q -m dl >/dev/null 2>&1
 krun "$vs" --check-kit --kit-repo "$kr" --json | vq 'sys.exit(0 if d["dirty"] is False else 1)' && ok || fail "check-kit clean after commit"
+# linked worktree is a valid kit path
+kgit "$kr" worktree add -q "$tmp/kitwt" -b wtb >/dev/null 2>&1
+krun "$vs" --check-kit --kit-repo "$tmp/kitwt" --json | vq 'sys.exit(0 if d["branch"]=="wtb" else 1)' && ok || fail "check-kit linked worktree should pass"
 # detached HEAD
-(cd "$kr" && git checkout -q --detach) >/dev/null 2>&1
+kgit "$kr" checkout -q --detach >/dev/null 2>&1
 krun "$vs" --check-kit --kit-repo "$kr" --json | vq 'sys.exit(0 if d["branch"] is None else 1)' && ok || fail "check-kit detached HEAD -> branch null"
 krun "$vs" --check-kit --kit-repo "$kr" | grep -q 'detached' && ok || fail "check-kit detached text"
-(cd "$kr" && git checkout -q main) >/dev/null 2>&1
+kgit "$kr" checkout -q main >/dev/null 2>&1
 # invalid kits exit 5
 kw="$tmp/kitwrong"; kitmk "$kw" other-plugin
 krun "$vs" --check-kit --kit-repo "$kw" >/dev/null 2>"$tmp/k_err"; [ $? -eq 5 ] && grep -q 'agentic-kit' "$tmp/k_err" && ok || fail "check-kit wrong plugin name should exit 5"
 mkdir -p "$tmp/kitnogit/.claude-plugin"; echo '{"name":"agentic-kit"}' > "$tmp/kitnogit/.claude-plugin/plugin.json"
 krun "$vs" --check-kit --kit-repo "$tmp/kitnogit" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit not a git repo should exit 5"
-mkdir -p "$tmp/kitnoplugin"; (cd "$tmp/kitnoplugin" && git init -q -b main) >/dev/null 2>&1
+mkdir -p "$tmp/kitnoplugin"; kgit "$tmp/kitnoplugin" init -q -b main >/dev/null 2>&1
 krun "$vs" --check-kit --kit-repo "$tmp/kitnoplugin" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit missing plugin.json should exit 5"
 krun "$vs" --check-kit --kit-repo "$tmp/kitmissing" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit missing dir should exit 5"
+mkdir -p "$tmp/kitbare"; kgit "$tmp/kitbare" init -q --bare >/dev/null 2>&1
+krun "$vs" --check-kit --kit-repo "$tmp/kitbare" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit bare repo should exit 5"
+# a subdirectory of another repo is not a kit checkout
+ko="$tmp/kitouter"; kitmk "$ko" agentic-kit; mkdir -p "$ko/sub/.claude-plugin"; echo '{"name":"agentic-kit"}' > "$ko/sub/.claude-plugin/plugin.json"
+krun "$vs" --check-kit --kit-repo "$ko/sub" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit subdirectory of a repo should exit 5"
+# M1: a failing git status must not report dirty false
+kbi="$tmp/kitbadidx"; kitmk "$kbi" agentic-kit; echo garbage > "$kbi/.git/index"
+krun "$vs" --check-kit --kit-repo "$kbi" >"$tmp/k_out" 2>"$tmp/k_err"; rc=$?
+{ [ $rc -eq 5 ] && grep -q 'git status failed' "$tmp/k_err" && ! grep -q 'dirty' "$tmp/k_out"; } && ok || fail "check-kit corrupt index should exit 5 (rc=$rc)"
+# M2: GIT_* variables from the caller must not redirect git
+kot="$tmp/kitother"; kitmk "$kot" other-plugin
+(cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" GIT_DIR="$kot/.git" GIT_WORK_TREE="$kot" GIT_INDEX_FILE="$tmp/nonexistent-index" GIT_CEILING_DIRECTORIES="$tmp" "$vs" --check-kit --kit-repo "$kr" --json) | vq 'sys.exit(0 if d["kit_repo"]=="'"$krr"'" and d["branch"]=="main" and d["dirty"] is False else 1)' && ok || fail "check-kit must ignore GIT_DIR and friends"
+# M3: hostile repo config must not run commands
+kfm="$tmp/kitfsm"; kitmk "$kfm" agentic-kit; kgit "$kfm" config core.fsmonitor "touch $tmp/PWNED_FSM; false"
+rm -f "$tmp/PWNED_FSM"; kgit "$kfm" status >/dev/null 2>&1; fsm_live=0; [ -e "$tmp/PWNED_FSM" ] && fsm_live=1; rm -f "$tmp/PWNED_FSM"
+[ $fsm_live -eq 1 ] || echo "NOTE: this git does not run core.fsmonitor commands; fsmonitor test is vacuous"
+krun "$vs" --check-kit --kit-repo "$kfm" >/dev/null 2>&1; [ ! -e "$tmp/PWNED_FSM" ] && ok || fail "check-kit ran core.fsmonitor"
+kfl="$tmp/kitfilter"; mkdir -p "$kfl"; printf 'aaaa\n' > "$kfl/f"; echo '* filter=x' > "$kfl/.gitattributes"; kitmk "$kfl" agentic-kit
+kgit "$kfl" config filter.x.clean "touch $tmp/PWNED_FLT; cat"; kgit "$kfl" config filter.a.b.clean "touch $tmp/PWNED_FLT; cat"
+sleep 1; printf 'bbbb\n' > "$kfl/f"
+rm -rf "$tmp/kitfilter_copy"; cp -a "$kfl" "$tmp/kitfilter_copy"; rm -f "$tmp/PWNED_FLT"; kgit "$tmp/kitfilter_copy" status >/dev/null 2>&1
+flt_live=0; [ -e "$tmp/PWNED_FLT" ] && flt_live=1; rm -f "$tmp/PWNED_FLT"
+[ $flt_live -eq 1 ] && ok || fail "filter fixture sanity: plain git status should fire the clean filter"
+krun "$vs" --check-kit --kit-repo "$kfl" --json | vq 'sys.exit(0 if d["dirty"] is True else 1)' && [ ! -e "$tmp/PWNED_FLT" ] && ok || fail "check-kit ran a clean filter (or missed the change)"
+# m2: FIFO / huge / deeply nested plugin.json must not hang or crash
+kff="$tmp/kitfifo"; mkdir -p "$kff/.claude-plugin"; kgit "$kff" init -q -b main >/dev/null 2>&1; mkfifo "$kff/.claude-plugin/plugin.json"
+krun timeout 10 "$vs" --check-kit --kit-repo "$kff" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit FIFO plugin.json should exit 5 without hanging"
+kdp="$tmp/kitdeep"; kitmk "$kdp" agentic-kit; python3 -c 'print("["*100000+"]"*100000)' > "$kdp/.claude-plugin/plugin.json"
+krun "$vs" --check-kit --kit-repo "$kdp" >/dev/null 2>"$tmp/k_err"; rc=$?
+{ [ $rc -eq 5 ] && ! grep -q Traceback "$tmp/k_err"; } && ok || fail "check-kit deeply nested plugin.json should exit 5 cleanly (rc=$rc)"
+kbg="$tmp/kitbig"; kitmk "$kbg" agentic-kit; python3 -c 'print("{\"name\":\"agentic-kit\",\"pad\":\"" + "x"*1100000 + "\"}")' > "$kbg/.claude-plugin/plugin.json"
+krun "$vs" --check-kit --kit-repo "$kbg" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit plugin.json over 1 MB should exit 5"
+knm="$tmp/kitname"; kitmk "$knm" agentic-kit; python3 -c 'print("{\"name\":\"" + "y"*5000 + "\"}")' > "$knm/.claude-plugin/plugin.json"
+krun "$vs" --check-kit --kit-repo "$knm" >/dev/null 2>"$tmp/k_err"; rc=$?
+{ [ $rc -eq 5 ] && [ "$(wc -c < "$tmp/k_err")" -lt 1000 ]; } && ok || fail "check-kit should truncate echoed values (rc=$rc)"
 # relative path is rejected with exit 5 (configured but invalid), from every source
 krun "$vs" --check-kit --kit-repo "rel/kit" >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit relative --kit-repo should exit 5"
 (cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" AGENTIC_KIT_REPO="rel/kit" "$vs" --check-kit >/dev/null 2>&1); [ $? -eq 5 ] && ok || fail "check-kit relative env should exit 5"
 # precedence: --kit-repo > env > config file
 printf '\n%s\n' "$kw" > "$kh/.config/agentic-kit/kit-repo"
 krun "$vs" --check-kit >/dev/null 2>&1; [ $? -eq 5 ] && ok || fail "check-kit config file is used (wrong kit -> 5)"
-(cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" AGENTIC_KIT_REPO="$kr" "$vs" --check-kit --json) | vq 'sys.exit(0 if d["kit_repo"]=="'"$kr"'" else 1)' && ok || fail "check-kit env beats config file"
-(cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" AGENTIC_KIT_REPO="$kw" "$vs" --check-kit --kit-repo "$kr" --json) | vq 'sys.exit(0 if d["kit_repo"]=="'"$kr"'" else 1)' && ok || fail "check-kit --kit-repo beats env"
+(cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" AGENTIC_KIT_REPO="$kr" "$vs" --check-kit --json) | vq 'sys.exit(0 if d["kit_repo"]=="'"$krr"'" else 1)' && ok || fail "check-kit env beats config file"
+(cd "$tmp/vwork" && HOME="$kh" XDG_CONFIG_HOME="$kh/.config" AGENTIC_KIT_REPO="$kw" "$vs" --check-kit --kit-repo "$kr" --json) | vq 'sys.exit(0 if d["kit_repo"]=="'"$krr"'" else 1)' && ok || fail "check-kit --kit-repo beats env"
 printf '~/kit_in_home\n' > "$kh/.config/agentic-kit/kit-repo"; kitmk "$kh/kit_in_home" agentic-kit
-krun "$vs" --check-kit --json | vq 'sys.exit(0 if d["kit_repo"]=="'"$kh"'/kit_in_home" else 1)' && ok || fail "check-kit ~ expansion from config file"
+krun "$vs" --check-kit --json | vq 'sys.exit(0 if d["kit_repo"]=="'"$(rp "$kh")"'/kit_in_home" else 1)' && ok || fail "check-kit ~ expansion from config file"
 rm "$kh/.config/agentic-kit/kit-repo"
-# control characters in echoed values are stripped
+# control characters in echoed text values are replaced
 kc="$tmp/$(printf 'kit\033[31mc')"; kitmk "$kc" agentic-kit
 krun "$vs" --check-kit --kit-repo "$kc" | LC_ALL=C grep -q "$(printf '\033')" && fail "check-kit control char in output" || ok
-# read-only: nothing written to the kit repo or the config dir
-kb=$(cd "$kr" && git status --porcelain; find . | sort); hb=$(cd "$kh" && find . | sort)
-krun "$vs" --check-kit --kit-repo "$kr" >/dev/null; krun "$vs" --check-kit --kit-repo "$kr" --json >/dev/null
-[ "$kb" = "$(cd "$kr" && git status --porcelain; find . | sort)" ] && [ "$hb" = "$(cd "$kh" && find . | sort)" ] && ok || fail "check-kit wrote files"
+krun "$vs" --check-kit --kit-repo "$kc" --json | vq 'sys.exit(0 if "\x1b" in d["kit_repo"] else 1)' && ok || fail "check-kit json keeps the real path"
+# strong read-only check: hashes and mtimes of the whole kit (incl. .git/index) and config dir
+# (a stale index entry makes plain git status rewrite .git/index unless GIT_OPTIONAL_LOCKS=0)
+kro="$tmp/kitro"; kitmk "$kro" agentic-kit; sleep 1; touch "$kro/.claude-plugin/plugin.json"
+ks1=$(snap "$kro"; snap "$kh")
+krun "$vs" --check-kit --kit-repo "$kro" >/dev/null; krun "$vs" --check-kit --kit-repo "$kro" --json >/dev/null
+[ -n "$ks1" ] && [ "$ks1" = "$(snap "$kro"; snap "$kh")" ] && ok || fail "check-kit changed the kit repo or config (hash/mtime)"
 cd "$proj"
 
 # --- vision docs and release metadata ---
