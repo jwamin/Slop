@@ -140,8 +140,8 @@ Sources (licences as stated in the skill):
 |---|---|
 | allow, read-only | `git status\|diff\|log\|show\|blame\|ls-files\|rev-parse`, `git worktree list`, `gh pr view\|list\|diff\|checks\|status`, `gh issue view\|list`, `swift --version`, `swift format lint`, `xcodebuild -version\|-list`, `jq`, `shellcheck`, `plutil -p` |
 | allow, workflow | `swift build`, `swift test`, `xcodebuild build\|test`, `git add`, `git commit`, `git worktree add` |
-| ask | push, merge, rebase, `reset --hard`, `branch -D`, `tag -d`, `worktree remove`; `git commit` with `--no-verify`, `-n` or `--amend`; `git -c core.hooksPath`; `--output` flags on git read commands; `git clean`; `git stash drop\|clear`; `swift package resolve\|update`; `xcodebuild archive\|-exportArchive`; `brew\|npm\|pip install`; `curl`, `wget`, `chmod` |
-| deny | force push, repository deletion with `gh`, `sudo`, `git config --global\|--system`, `rm -rf` of `/`, `~`, `.`, `..`, `$HOME` (and `./*`, `*` via the guard), `curl\|wget` piped into a shell, `diskutil erase`, `mkfs`, `dd` to `/dev` |
+| ask | push, merge, rebase, `reset --hard`, `branch -D`, `tag -d`, `worktree remove`; `git commit` with `--no-verify`, `-n` or `--amend`; `git -c core.hooksPath` and other git execution config (also via `GIT_*` environment variables); `git config --global\|--system` (settings); `--output` flags on git read commands; `xcodebuild -allowProvisioning*`; `git clean`; `git stash drop\|clear`; `swift package resolve\|update`; `xcodebuild archive\|-exportArchive`; `brew\|npm\|pip install`; `curl`, `wget`, `chmod`; quoted or substituted mentions of a command-position deny word (`sudo`, `rm -rf .` and so on) in the guard |
+| deny | force push, repository deletion with `gh`, `sudo`, writes to `git config --global\|--system` (the guard; settings ask), `rm -rf` of `/`, `~`, `.`, `..`, `$HOME` (and `./*`, `*` via the guard), `curl\|wget` piped into a shell, `diskutil erase`, `mkfs`, `dd` to `/dev` |
 
 Why this is safe enough: the allowed read-only commands cannot change anything in the normal case, and everything that publishes, rewrites history, installs software, uses the network or is destructive still asks or is denied. `sort`, `uniq`, `tree` and `python3 -m json.tool` are deliberately not allowed (output flags, file operands, and `json.tool` can write files). `jq` can read files and the environment outside the repo but cannot write. `git worktree add` can target any path. Claude Code also already approves its own built-in read-only commands (`ls`, `cat`, `grep`, `find` and similar), so those are not repeated.
 
@@ -200,7 +200,7 @@ docs/                             architecture and guardrail reference
 ```
 
 ## Testing
-`tests/test.sh` validates the plugin with `claude plugin validate`, checks 218 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
+`tests/test.sh` validates the plugin with `claude plugin validate`, checks 257 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
 
 The guard was also checked end to end once, with `claude --plugin-dir`: a real Claude Code run attempting a commit with an attribution trailer was blocked by the hook with the guard's message.
 
