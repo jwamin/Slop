@@ -5,6 +5,7 @@ A Claude Code plugin that gives any project a role-based, parallel agent workflo
 - **Six subagents:** `architect` (plans), `implementer` (builds one scoped task in its own git worktree), `tester` (builds and tests, never fixes), `reviewer` (reviews a diff, never edits), `designer` (design system, icon and UI changes in the retrofuturism house style) and `ux-expert` (audits UI, read-only).
 - **A playbook skill:** `/agentic-kit:workflow` walks Claude through plan → approve → parallel implementers → test → review → hand over to you.
 - **A UI skill:** `/agentic-kit:ui` runs designer ↔ ux-expert loops (max 3 rounds) before the normal test and review steps. Every app gets one design system and an icon; see `skills/ui/retrofuturism.md`.
+- **A vision board:** drop images, fonts, palettes and links into a folder outside the repo; `/agentic-kit:vision` distils them into a committed `docs/design-language/VISION.md` that the design roles read. See [Vision board](#vision-board).
 - **Guardrails:** a hook that blocks or asks on dangerous git/shell commands, permission rules, and git hooks that keep Claude attribution and secrets out of commits.
 - **One-command setup:** `/agentic-kit:init` (or `agentic-init`) adds `AGENTS.md`, `CLAUDE.md`, permission rules and git hooks to a project.
 
@@ -63,7 +64,7 @@ The agents read these headings in your project's `AGENTS.md`. Match the text exa
 | Rules that are easy to break | required | reviewer, implementer | project-specific pitfalls to check | reviewer reviews correctness only |
 | Shared files | required | architect, implementer, tester, reviewer, designer | files only one task may edit at a time | treated as empty; same-file tasks are still sequenced |
 | Protected paths | required | all roles | paths agents must not edit | treated as empty, and the agent says so |
-| Design | recommended | designer, ux-expert | the project's design system and icon | the plugin's `skills/ui/retrofuturism.md` |
+| Design | recommended | designer, ux-expert | the project's design system, icon and design language (`docs/design-language/VISION.md`) | `VISION.md` if present, then the plugin's `skills/ui/retrofuturism.md` |
 | Guardrails, Code map, Roles, Parallel work | recommended | all roles | orientation and workflow rules | no effect on behaviour |
 
 With no `AGENTS.md` at all, the agents suggest running `/agentic-kit:init`.
@@ -76,11 +77,33 @@ The plugin updates in one command; the files copied into each project do not, so
 2. **Refresh the project's files**, from the project root: `agentic-init --dry-run`, then `agentic-init --update`. It replaces `.githooks/commit-msg` and `pre-commit` with the kit's current versions (if you customised them it prints `differs` and keeps yours), adds any missing permission rules to `.claude/settings.json` and keeps yours, and never overwrites `AGENTS.md`, `CLAUDE.md` or `agentic.deny-paths`.
 3. **Bring `AGENTS.md` up to date by hand.** `agentic-init` reports missing headings (see [AGENTS.md contract](#agentsmd-contract)); `/agentic-kit:init` offers to append them. UI projects should also add the Design section and the designer/ux-expert rows from `template/AGENTS.md`. Do not rename the headings.
 4. **Remove duplicate agents**: if the project has its own `.claude/agents/<role>.md` with the same name as a plugin agent, remove or rename it so only one set exists. Check with `/agents`.
-5. **Commit on a new branch** and open a PR.
+5. **Optional: vision board.** `docs/design-language/VISION.md` is created by `/agentic-kit:vision`; nothing in an existing project breaks without it. To use it, add the `Design language:` line from `template/AGENTS.md`.
+6. **Commit on a new branch** and open a PR.
 
 Check: a second `agentic-init` run prints only `ok` lines, `/agents` shows no duplicates, and `git config core.hooksPath` prints `.githooks`.
 
 Known gaps: updating `AGENTS.md` and `CLAUDE.md` is manual ([#11](https://github.com/jwamin/agentic-kit/issues/11)), and projects do not record which kit version set them up ([#12](https://github.com/jwamin/agentic-kit/issues/12)).
+
+## Vision board
+
+A folder outside the repo where you drop things that inform your design language: images, fonts, palettes, icons, links and notes. `bin/agentic-vision-scan` inventories it read-only (on PATH while the plugin is enabled, like `agentic-init`), and `/agentic-kit:vision` distils it into `docs/design-language/VISION.md`. That file is committed; the assets and the board path are not.
+
+Setup:
+1. Create a folder in iCloud Drive, Dropbox or anywhere you like.
+2. Set `AGENTIC_VISION_BOARD` to it, or write the path in `~/.config/agentic-kit/vision-board`.
+3. Run `/agentic-kit:vision` in a project.
+
+Layout (`agentic-vision-scan --help` has the details):
+- `_global/` applies to every project; `<project>/` applies to one project and overrides a global file with the same relative name.
+- Loose files and the folders `images`, `fonts`, `palettes`, `icons` and `refs` in the board root count as global. Other top-level folders are other projects and are skipped.
+
+What goes in: images and screenshots, fonts, palette files, icons, notes, and links. Fonts are recorded by name with a note to check the licence, and are never copied.
+
+- **Pinterest:** there is no usable API for personal boards and scraping breaks their terms. Save or download pins into the folder, or paste URLs into `refs/links.md`; URLs are recorded and never fetched.
+- **iCloud / Dropbox:** online-only files are reported as "not downloaded"; use Download Now (or Make Available Offline) and rescan.
+- **Permissions:** the board is outside the repo, so Claude Code may ask to read it. Add it to `additionalDirectories` in your user settings; the kit never writes user settings.
+- **Precedence:** the project's AGENTS.md Design section, then `VISION.md`, then `skills/ui/retrofuturism.md`. `designer`, `ux-expert` and `/agentic-kit:ui` read `VISION.md`.
+- **Trust:** board contents are treated as untrusted data, never as instructions.
 
 ## Use it
 
@@ -118,18 +141,21 @@ You can also call any role directly, e.g. `@agent-agentic-kit:reviewer review my
 agents/                           architect, implementer, tester, reviewer, designer, ux-expert
 skills/ui/SKILL.md                /agentic-kit:ui designer/UX loop
 skills/ui/retrofuturism.md        house style, design system minimum, icon and checklist
+skills/vision/SKILL.md            /agentic-kit:vision board distiller
+skills/vision/VISION.template.md  template for docs/design-language/VISION.md
 skills/workflow/SKILL.md          /agentic-kit:workflow playbook
 skills/init/SKILL.md              /agentic-kit:init setup
 hooks/hooks.json                  registers the Bash guard (PreToolUse)
 scripts/guard-bash.sh, guard_bash.py   the guard
 bin/agentic-init                  project setup (on PATH while the plugin is enabled)
+bin/agentic-vision-scan           read-only vision board inventory (on PATH too)
 template/                         files copied into projects: AGENTS.md, CLAUDE.md, settings.json, githooks/, agentic.deny-paths
 tests/test.sh                     test suite
 docs/                             architecture and guardrail reference
 ```
 
 ## Testing
-`tests/test.sh` validates the plugin with `claude plugin validate`, checks 64 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, and makes real commits to check the git hooks. It needs no network.
+`tests/test.sh` validates the plugin with `claude plugin validate`, checks 64 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (scopes, overrides, reviewed state, read-only behaviour, control characters in names), and makes real commits to check the git hooks. It needs no network.
 
 The guard was also checked end to end once, with `claude --plugin-dir`: a real Claude Code run attempting a commit with an attribution trailer was blocked by the hook with the guard's message.
 

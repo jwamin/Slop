@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""agentic-vision-scan: inventory a design vision board folder that lives outside the repo.
+
+  agentic-vision-scan [--board PATH] [--project NAME] [--reviewed FILE] [--json] [--emit-reviewed] [--help]
+
+Board: --board, else $AGENTIC_VISION_BOARD, else the first non-empty line of
+${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/vision-board (leading ~ expanded). A path from
+the env or config file must be absolute or start with ~ (relative is rejected, exit 3).
+A board that is itself a symlink is followed; symlinks inside it are skipped.
+Project: --project, else the main repo name (works inside worktrees). Matching of project,
+_global and standard folder names is case-insensitive (like case-insensitive APFS).
+Scope: <board>/<project>/ (project), <board>/_global/ and the standard folders
+(images fonts palettes icons refs) and loose files in the board root (all global).
+Other top-level folders are other projects and are skipped. A project file overrides a
+global one with the same relative name; _global/ wins over a root standard folder.
+Reviewed state: --reviewed FILE (default <git top level or cwd>/docs/design-language/.vision-reviewed),
+one line per file: scope/relative/path<TAB>size (control characters in names become ?).
+--emit-reviewed prints those lines for the scanned files (not-downloaded files keep their
+existing line). The script never writes any file and never reads file contents (only
+fc-scan for font names, and stat for sizes). Scans stop at 2000 files (project first).
+Exit: 0 ok, 2 no board configured, 3 board path missing/unreadable/relative, 64 usage error.
+"""
+import json, os, re, subprocess, shutil, sys, unicodedata
+
+IMAGE = set("png jpg jpeg gif webp heic heif avif tif tiff svg bmp".split())
+FONT = set("otf ttf ttc woff woff2".split())
+PALETTE = set("ase aco gpl act hex".split())
+PALETTE_DIR = set("json css txt".split())
+ICON = set("icns ico".split())
+DOC = set("md txt pdf rtf".split())
+LINK = set("webloc url".split())
+STD_DIRS = {"images", "fonts", "palettes", "icons", "refs"}
+KINDS = ["image", "font", "palette", "icon", "doc", "link", "other"]
+MAX_FILES = 2000
+SF_DATALESS = 0x40000000
+def bad(c):
+    return unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp")
+
+
+def clean(s):
+    return "".join(c for c in s if not bad(c))
+
+
+def ckey(s):
+    return "".join("?" if bad(c) else c for c in s)
+
+
+def usage(out):
+    print("\n".join(__doc__.strip().splitlines()[1:]), file=out)
+
+
+def die(code, msg):
+    print("agentic-vision-scan: " + "\n".join(clean(l) for l in msg.split("\n")), file=sys.stderr)
+    sys.exit(code)
+
+
+def resolve_board(arg):
+    if arg:
+        return os.path.expanduser(arg)
+    env = os.environ.get("AGENTIC_VISION_BOARD", "").strip()
+    src = "AGENTIC_VISION_BOARD"
+    if not env:
+        cfgdir = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+        cfg = os.path.join(cfgdir, "agentic-kit", "vision-board")
+        try:
+            with open(cfg, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.strip():
+                        env = line.strip()
+                        src = cfg
+                        break
+        except OSError:
+            pass
+        if not env:
+            die(2, "no vision board configured.\n"
+                   "Pass --board PATH, set AGENTIC_VISION_BOARD, or put the path on one line in "
+                   + cfg)
+    env = os.path.expanduser(env)
+    if not os.path.isabs(env):
+        die(3, "board path from %s is relative (%s); use an absolute path or one starting with ~"
+            % (src, env))
+    return env
+
+
+def default_project():
+    try:
+        r = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True,
+                           text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            name = os.path.basename(os.path.dirname(os.path.abspath(r.stdout.strip())))
+            if name:
+                return name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.basename(os.getcwd())
+
+
+def default_reviewed():
+    rel = os.path.join("docs", "design-language", ".vision-reviewed")
+    try:
+        r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
+                           text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            return os.path.join(r.stdout.strip(), rel)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return rel
+
+
+def classify(rel, ext):
+    parts = [p.lower() for p in rel.split("/")]
+    dirs, name = parts[:-1], parts[-1]
+    if ext in LINK or ("refs" in dirs and name == "links.md"):
+        return "link"
+    if ext in ICON or (ext == "svg" and "icons" in dirs):
+        return "icon"
+    if ext in PALETTE or (ext in PALETTE_DIR and "palettes" in dirs):
+        return "palette"
+    if ext in FONT:
+        return "font"
+    if ext in IMAGE:
+        return "image"
+    if ext in DOC:
+        return "doc"
+    return "other"
+
+
+class Scan:
+    def __init__(self):
+        self.files = []
+        self.keys = {}
+        self.symlinks = []
+        self.unreadable = []   # (scope, prefix) pairs
+        self.dups = []         # losers of duplicate keys
+        self.truncated = False
+        self.cut = []
+
+    def mark_cut(self, scope):
+        self.truncated = True
+        if scope not in self.cut:
+            self.cut.append(scope)
+
+    def entry(self, e, pre, scope):
+        """Shared per-file handling for walked and loose root files. False when the cap is hit."""
+        name = e.name
+        rel, downloaded = pre + name, True
+        if name.startswith(".") and name.endswith(".icloud") and len(name) > 8:
+            real = name[1:-len(".icloud")]
+            if real.startswith("."):
+                return True
+            rel, downloaded = pre + real, False
+        elif name.startswith(".") or name == "Icon\r":
+            return True
+        try:
+            st = os.lstat(e.path)
+        except OSError:
+            return True
+        if getattr(st, "st_flags", 0) & SF_DATALESS:
+            downloaded = False
+        key = scope + "/" + ckey(rel)
+        if key in self.keys:
+            self.dups.append(rel + " (duplicate of " + key + ")")
+            return True
+        if len(self.files) >= MAX_FILES:
+            self.mark_cut(scope)
+            return False
+        base = rel.rsplit("/", 1)[-1]
+        ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
+        rec = {"path": rel, "scope": scope, "kind": classify(rel, ext), "size": st.st_size,
+               "status": "new", "downloaded": downloaded, "family": None, "style": None,
+               "_abs": e.path, "_key": key}
+        self.keys[key] = rec
+        self.files.append(rec)
+        return True
+
+    def walk(self, base, prefix, scope):
+        if self.truncated:
+            self.mark_cut(scope)
+            return
+        stack = [(base, prefix)]
+        while stack:
+            d, pre = stack.pop()
+            try:
+                entries = sorted(os.scandir(d), key=lambda e: e.name)
+            except OSError:
+                self.unreadable.append((scope, pre))
+                continue
+            subdirs = []
+            for e in entries:
+                if e.is_symlink():
+                    self.symlinks.append(scope + "/" + pre + e.name)
+                elif e.is_dir(follow_symlinks=False):
+                    if not e.name.startswith("."):
+                        subdirs.append((e.path, pre + e.name + "/"))
+                elif e.is_file(follow_symlinks=False):
+                    if not self.entry(e, pre, scope):
+                        return
+            stack.extend(reversed(subdirs))
+
+
+def font_names(path):
+    exe = shutil.which("fc-scan")
+    if not exe:
+        return None, None
+    try:
+        r = subprocess.run([exe, "--format", "%{family}|%{style}\\n", path],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode == 0:
+            line = r.stdout.splitlines()[0] if r.stdout.strip() else ""
+            fam, _, sty = line.partition("|")
+            fam, sty = fam.split(",")[0].strip(), sty.split(",")[0].strip()
+            if fam:
+                return fam, sty or None
+    except (OSError, subprocess.SubprocessError, IndexError):
+        pass
+    return None, None
+
+
+def load_reviewed(path, explicit):
+    state = {}
+    if explicit and os.path.isdir(path):
+        die(64, "--reviewed is a directory: " + path)
+    try:
+        with open(path, encoding="utf-8", errors="replace", newline="\n") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if "\t" in line:
+                    k, _, v = line.rpartition("\t")
+                    state[k] = v.strip()
+    except OSError as ex:
+        if explicit or not isinstance(ex, FileNotFoundError):
+            print("agentic-vision-scan: warning: cannot read reviewed file %s (%s); treating as empty"
+                  % (clean(path), clean(str(ex.strerror))), file=sys.stderr)
+    return state
+
+
+def tilde(p):
+    home = os.path.expanduser("~")
+    if home and home != "/" and (p == home or p.startswith(home + os.sep)):
+        return "~" + p[len(home):]
+    return p
+
+
+def main(argv):
+    board = project = reviewed = None
+    as_json = emit = False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            usage(sys.stdout); return 0
+        elif a in ("--board", "--project", "--reviewed"):
+            if i + 1 >= len(argv):
+                die(64, a + " needs a value")
+            v = argv[i + 1]; i += 1
+            if a == "--board": board = v
+            elif a == "--project": project = v
+            else: reviewed = v
+        elif a == "--json": as_json = True
+        elif a == "--emit-reviewed": emit = True
+        else:
+            die(64, "unknown option " + a + " (see --help)")
+        i += 1
+
+    board = resolve_board(board)
+    if not os.path.isdir(board):
+        die(3, "vision board path does not exist or is not a directory: " + board)
+    board = os.path.abspath(board)
+    if project is not None and (not project or "/" in project or project in (".", "..")):
+        die(64, "invalid --project name: " + project)
+    project = project or default_project()
+    pfold = project.casefold()
+
+    try:
+        top = sorted(os.scandir(board), key=lambda e: e.name)
+    except OSError as ex:
+        die(3, "cannot read vision board: %s" % ex)
+    sc = Scan()
+    skipped, proj_dirs, glob_dirs, std_dirs, loose = [], [], [], [], []
+    for e in top:
+        n = e.name
+        if e.is_symlink():
+            sc.symlinks.append("global/" + n)
+        elif e.is_dir(follow_symlinks=False):
+            if n.startswith("."):
+                continue
+            if n.casefold() == pfold:
+                proj_dirs.append(e)
+            elif n.casefold() == "_global":
+                glob_dirs.append(e)
+            elif n.casefold() in STD_DIRS:
+                std_dirs.append(e)
+            else:
+                skipped.append(n)
+        elif e.is_file(follow_symlinks=False):
+            loose.append(e)
+    for e in proj_dirs:
+        sc.walk(e.path, "", "project")
+    for e in glob_dirs:
+        sc.walk(e.path, "", "global")
+    for e in std_dirs:
+        sc.walk(e.path, e.name + "/", "global")
+    for e in loose:
+        if sc.truncated:
+            sc.mark_cut("global")
+            break
+        if not sc.entry(e, "", "global"):
+            break
+    files = sc.files
+
+    proj_names = {f["path"] for f in files if f["scope"] == "project"}
+    overridden = []
+    for f in files:
+        f["overridden"] = f["scope"] == "global" and f["path"] in proj_names
+        if f["overridden"]:
+            overridden.append(f["path"])
+    overridden.extend(sc.dups)
+
+    explicit = reviewed is not None
+    state = load_reviewed(reviewed if explicit else default_reviewed(), explicit)
+    for f in files:
+        key = f["_key"]
+        if f["downloaded"]:
+            f["status"] = "new" if key not in state else (
+                "changed" if state[key] != str(f["size"]) else "unchanged")
+        else:
+            f["status"] = "unchanged" if key in state else "new"
+        if f["kind"] == "font" and f["downloaded"]:
+            f["family"], f["style"] = font_names(f["_abs"])
+    cut_prefixes = [sc_ + "/" + ckey(pre) for sc_, pre in sc.unreadable] + [c + "/" for c in sc.cut]
+    removed = sorted(k for k in state if k not in sc.keys
+                     and not any(k.startswith(pfx) for pfx in cut_prefixes))
+
+    files.sort(key=lambda f: (f["scope"], f["path"]))
+    if emit:
+        lines = {}
+        for f in files:
+            if f["downloaded"]:
+                lines[f["_key"]] = "%s\t%d" % (f["_key"], f["size"])
+            elif f["_key"] in state:
+                lines[f["_key"]] = "%s\t%s" % (f["_key"], state[f["_key"]])
+        for k in sorted(lines):
+            print(lines[k])
+        return 0
+    for f in files:
+        del f["_abs"]
+        del f["_key"]
+    counts = {k: 0 for k in KINDS}
+    for f in files:
+        counts[f["kind"]] += 1
+    nd = [f["scope"] + "/" + f["path"] for f in files if not f["downloaded"]]
+    unreadable = [sc_ + "/" + pre for sc_, pre in sc.unreadable]
+
+    if as_json:
+        print(json.dumps({"board": board, "project": project, "files": files, "counts": counts,
+                          "not_downloaded": nd, "removed": removed, "overridden": overridden,
+                          "skipped_projects": skipped, "symlinks_skipped": sc.symlinks,
+                          "unreadable": unreadable, "truncated": sc.truncated,
+                          "truncated_scopes": sc.cut}, indent=2))
+        return 0
+
+    out = ["board: " + clean(tilde(board)), "project: " + clean(project)]
+    if not files:
+        out.append("The board is empty (no files found for global or this project).")
+    else:
+        out.append("files: %d (%s)" % (len(files), ", ".join(
+            "%s %d" % (k, counts[k]) for k in KINDS if counts[k])))
+    if sc.truncated:
+        out.append("truncated: stopped at %d files; scopes cut off: %s"
+                   % (MAX_FILES, ", ".join(sc.cut)))
+
+    def section(title, items):
+        if items:
+            out.append("%s (%d):" % (title, len(items)))
+            out.extend("  " + clean(x) for x in items)
+
+    def label(f):
+        extra = ""
+        if f["kind"] == "font" and f["family"]:
+            extra = " [%s%s]" % (f["family"], " / " + f["style"] if f["style"] else "")
+        return "%s/%s%s" % (f["scope"], f["path"], extra)
+
+    section("new", [label(f) for f in files if f["status"] == "new"])
+    section("changed", [label(f) for f in files if f["status"] == "changed"])
+    section("not downloaded", nd)
+    section("removed", removed)
+    section("overridden", overridden)
+    section("skipped projects", skipped)
+    section("symlinks skipped", sc.symlinks)
+    section("unreadable folders", unreadable)
+    print("\n".join(out))
+    return 0
+
+
+if __name__ == "__main__":
+    for st in (sys.stdout, sys.stderr):
+        st.reconfigure(errors="replace")
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)
