@@ -190,7 +190,7 @@ printf '\n~/vb_home\n' > "$vh/.config/agentic-kit/vision-board"; mkdir -p "$vh/v
 vrun "$vs" | grep -q '^board: ~/vb_home' && ok || fail "vision ~ expansion / collapse"
 rm "$vh/.config/agentic-kit/vision-board"
 vrun "$vs" --board "$tmp/vb_arg" | grep -qi 'empty' && ok || fail "vision empty board not reported"
-vrun "$vs" --board "$tmp/vb_arg"; [ $? -eq 0 ] && ok || fail "vision empty board exit"
+vrun "$vs" --board "$tmp/vb_arg" >/dev/null; [ $? -eq 0 ] && ok || fail "vision empty board exit"
 # classification and scoping
 kind() { vj | vq 'print([f["kind"] for f in d["files"] if f["path"]=="'"$1"'"][0])'; }
 [ "$(kind shot.png)" = image ] && ok || fail "vision image kind"
