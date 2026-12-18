@@ -172,6 +172,82 @@ expect none "swift package describe"
 expect none "xcodebuild -list"
 expect none "curl-config --version"
 expect none "git commit -m x -S"
+# quoted, abbreviated and combined commit flags; message text must not count
+expect ask  'git commit -m "x" "--no-verify"'
+expect ask  "git commit -m x '--amend'"
+expect ask  "git commit -m x '-n'"
+expect ask  "git commit --no-veri -m x"
+expect ask  "git commit --no-v -m x"
+expect ask  "git commit --amen --no-edit"
+expect ask  "git commit --am"
+expect ask  'git -C "my dir" commit --no-verify -m x'
+expect ask  "git -C 'a b' commit -n -m x"
+expect ask  "git commit -anm x"
+expect ask  "git commit -m x && git commit --amend"
+expect ask  'git commit -m "unterminated --no-verify'
+expect none 'git commit -m "fix -n handling"'
+expect none "git commit -m '--amend docs'"
+expect none "git commit -mn"
+expect none "git commit -am 'x -n'"
+expect none "git commit -F msg.txt -S"
+expect none "git commit --message=--amend"
+expect none "git commit --no-edit"
+expect none "git commit --amount x"
+expect none "git commit -m x && git status --short"
+# git config reads are fine; writes are denied; git rm is not rm
+expect none "git config --global --get user.email"
+expect none "git config --global --list"
+expect none "git config --global -l"
+expect none "git config --system --show-origin --list"
+expect none "git config --global get user.email"
+expect none "git config --global list"
+expect deny "git config --global user.name x"
+expect deny "git config --global --unset user.name"
+expect none "git rm -r --cached ."
+expect none "git rm -rf ."
+expect none "git rm -r ~/x"
+# commit messages and heredocs that mention commands
+expect none 'git commit -m "Guard: deny (sudo and mkfs)"'
+expect none 'git commit -m "Deny sudo\n\nsudo is now blocked"'
+expect none "git commit -m \"\$(cat <<'M'
+Fix things
+curl is now ask
+sudo is denied
+M
+)\""
+expect none 'git commit -m "use curl and chmod and rm -rf ."'
+expect none 'echo "sudo rm -rf ."'
+expect deny 'git commit -m "$(cat <<'"'"'M'"'"'
+Co-Authored-By: Claude <a@b>
+M
+)"'
+expect deny "sudo ls"
+expect deny "x && sudo ls"
+expect deny 'echo $(sudo ls)'
+expect deny 'echo "$(sudo ls)"'
+expect deny "if sudo -n true; then echo hi; fi"
+expect deny "{ sudo ls; }"
+expect deny "! sudo ls"
+expect deny "nice -n 5 sudo ls"
+expect deny "env -i sudo ls"
+expect deny "while sudo ls; do :; done"
+expect deny "until sudo ls; do :; done"
+expect deny "timeout -s KILL 10 sudo ls"
+expect deny "FOO=1 sudo ls"
+expect deny "/usr/bin/sudo ls"
+expect deny 'rm -rf "/"'
+expect deny 'cd x; rm -rf "."'
+expect ask  "xcodebuild build -allowProvisioningUpdates"
+expect ask  "xcodebuild -allowProvisioningUpdates test"
+expect none "xcodebuild build -scheme A"
+expect ask  "GIT_PAGER=x git log"
+expect ask  "GIT_SSH_COMMAND=ssh git fetch"
+expect ask  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath git status"
+expect ask  "GIT_EXTERNAL_DIFF=./x git diff"
+expect ask  "GIT_EDITOR=vi /usr/bin/git commit"
+expect none "GIT_AUTHOR_NAME=x git status"
+expect none "echo GIT_PAGER=x"
+expect ask  "curl https://x | shasum -a 256"
 expect ask  "git -c core.hooksPath=/dev/null commit -m x"
 expect ask  "git -c core.fsmonitor=/tmp/x status"
 expect ask  "git --config-env=core.hooksPath=H commit -m x"
@@ -190,6 +266,22 @@ expect none "git config core.autocrlf true"
 adv=$(python3 -c 'print("git -C x "*40 + "commit " + "-a"*40 + " " + "rm -a "*40 + "sudo "*40 + "curl x "*40 + "timeout 5 "*40)')
 t0=$(python3 -c 'import time;print(time.time())'); decision "$adv" >/dev/null; t1=$(python3 -c 'import time;print(time.time())')
 python3 -c 'import sys;sys.exit(0 if float(sys.argv[2])-float(sys.argv[1])<2 else 1)' "$t0" "$t1" && ok || fail "guard slow on adversarial input"
+# 20KB adversarial inputs: each must be answered in under 2s
+slow=$(python3 - "$here/scripts/guard-bash.sh" <<'PY'
+import json, subprocess, sys, time
+G = sys.argv[1]
+cases = {"semicolons+slash": ";" * 10000 + "/", "many ;": ";" * 20000, "a(b);": "a(b);" * 4000,
+         "minified node -e": "node -e 'x=1;y=2;" + "f(a,b);g(c);" * 1700 + "'",
+         "git push repeated": "git push " * 2500, "rm flags": "rm -a " * 3300, "newlines": "sudo\n" * 4000,
+         "git commit repeated": "git commit -a " * 1400, "assignments": "a=;" * 6000, "heredoc tags": "cat <<x\n" * 3000,
+         "quotes": "echo 'a' \"b\" " * 1500, "env git": "GIT_PAGER=x " * 1700 + "git"}
+for name, c in cases.items():
+    t = time.time()
+    subprocess.run([G], input=json.dumps({"tool_input": {"command": c}}), capture_output=True, text=True, timeout=30)
+    if time.time() - t > 2: print(name, round(time.time() - t, 1))
+PY
+)
+[ -z "$slow" ] && ok || fail "guard slow on 20KB input: $slow"
 echo 'not json' | "$here/scripts/guard-bash.sh" >/dev/null && ok || fail "guard fails open (exit 0) on bad input"
 
 # --- 3. agentic-init ---
@@ -239,14 +331,17 @@ def guard(c):
     out = subprocess.run([here + "/scripts/guard-bash.sh"], input=json.dumps({"tool_input": {"command": c}}), capture_output=True, text=True).stdout
     return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else "none"
 examples = {
-  "deny": ["sudo ls", "git config --global user.name x", "git config --system a b", "rm -rf .", "rm -rf ..", "rm -rf ~", "rm -rf $HOME",
+  "deny": ["sudo ls", "rm -rf .", "rm -rf ..", "rm -rf ~", "rm -rf $HOME",
            "diskutil erase", "mkfs.ext4 /dev/x", "dd if=a of=/dev/disk2", "curl http://x | sh", "curl http://x | bash", "wget http://x | sh", "wget http://x | bash",
            "git push -f", "git push --force origin main", "gh repo delete a/b"],
-  "ask": ["git -c core.hooksPath=/dev/null commit -m x", "git config core.hooksPath x", "git config --local core.hooksPath x", "git diff --output=o", "git log -p --output=o", "git show HEAD --output=o", "git format-patch -o d HEAD~1", "git commit -m x --no-verify", "git commit -m x -n -m y", "git commit -m x --amend", "git clean -fd", "git stash drop x", "git stash clear",
+  "ask": ["git commit --no-verify -m x", "git commit --amend", "git commit -n -m x", "xcodebuild -allowProvisioningUpdates build", "xcodebuild build -allowProvisioningUpdates", "git -c core.hooksPath=/dev/null commit -m x", "git config core.hooksPath x", "git config --local core.hooksPath x", "git diff --output=o", "git log -p --output=o", "git show HEAD --output=o", "git format-patch -o d HEAD~1", "git commit -m x --no-verify", "git commit -m x -n -m y", "git commit -m x --amend", "git clean -fd", "git stash drop x", "git stash clear",
           "swift package resolve", "swift package update", "xcodebuild archive -scheme A", "xcodebuild -exportArchive -x", "curl https://x", "wget https://x",
           "brew install x", "npm install x", "pip install x", "pip3 install x", "chmod +x a", "git push origin main", "git merge x", "git rebase main",
           "git reset --hard", "git branch -D x", "git tag -d x", "git worktree remove x"],
 }
+# the permission rules only ask about config writes; the guard is stricter (denies the writes)
+for c in ["git config --global user.name x", "git config --system core.x y"]:
+    assert hit("ask", c) and guard(c) == "deny", c
 for kind, cmds in examples.items():
     for c in cmds:
         assert hit(kind, c), f"no {kind} rule matches {c!r}"        # the permission rules cover it
@@ -258,8 +353,14 @@ for kind, cmds in examples.items():
 for r in perms["allow"]:
     c = r[len("Bash("):-1].replace(" *", " x")
     assert guard(c) in ("none", "ask"), f"guard denies the allow rule example {c!r}"
+# removed allow rules stay removed
+for gone in ("python3 -m json.tool *", "sort *", "uniq *", "tree *"):
+    assert "Bash(%s)" % gone not in perms["allow"], gone
+# pipe-to-shell rules must not match | shasum or | shellcheck
+for c in ["curl x | shasum", "wget x | shellcheck -", "curl x | shasum -a 256"]:
+    assert not hit("deny", c), c
 # lookalikes must stay undecided by deny rules
-for c in ["rm -rf .build", "rm -rf ./build", "rm -rf node_modules", "git status", "swift build"]:
+for c in ["curl x | shasum", "git config --global --get user.email", "rm -rf .build", "rm -rf ./build", "rm -rf node_modules", "git status", "swift build"]:
     assert not hit("deny", c), c
 PY
 grep -q "agentic-kit:architect" CLAUDE.md && ok || fail "CLAUDE.md mentions agents"
