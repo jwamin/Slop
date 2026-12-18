@@ -688,5 +688,13 @@ pv=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("version
 mv=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("version") or d["plugins"][0].get("version",""))' "$here/.claude-plugin/marketplace.json")
 { [ -z "$mv" ] || [ "$pv" = "$mv" ]; } && ok || fail "plugin.json and marketplace.json versions differ"
 
+# --- Swift style skill and allowlist docs ---
+check "swift-style skill has description" grep -q '^description:' "$here/skills/swift-style/SKILL.md"
+check "template/AGENTS.md mentions skills/swift-style" grep -q 'skills/swift-style' "$here/template/AGENTS.md"
+check "README mentions swift-style" grep -q 'swift-style' "$here/README.md"
+check "README mentions Allowlist" grep -q 'Allowlist' "$here/README.md"
+ec=$(grep -c '^expect ' "$here/tests/test.sh")
+check "README guard decision count equals real expect count ($ec)" grep -q "checks $ec guard decisions" "$here/README.md"
+
 echo "passed: $passes, failed: $fails"
 [ $fails -eq 0 ]
