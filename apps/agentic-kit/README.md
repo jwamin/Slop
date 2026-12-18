@@ -200,7 +200,7 @@ docs/                             architecture and guardrail reference
 ```
 
 ## Testing
-`tests/test.sh` validates the plugin with `claude plugin validate`, checks 153 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
+`tests/test.sh` validates the plugin with `claude plugin validate`, checks 218 guard decisions plus fail-open behaviour, runs `agentic-init` (dry run, create, merge, idempotence, `--update`, hooksPath conflict, missing-heading report) in a scratch repo, runs `agentic-vision-scan` against a scratch board (flat layout, reviewed state, read-only behaviour, control characters in names) and `--check-kit`, and makes real commits to check the git hooks. It needs no network.
 
 The guard was also checked end to end once, with `claude --plugin-dir`: a real Claude Code run attempting a commit with an attribution trailer was blocked by the hook with the guard's message.
 
