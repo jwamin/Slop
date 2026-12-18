@@ -12,22 +12,30 @@ The board is one flat folder for all projects: every file under it counts (recur
 Folder names hint the kind: icons/ svg = icon, palettes/ json/css/txt = palette,
 refs/links.md = link. Hidden files (except iCloud stubs), .DS_Store and the macOS Icon file are ignored.
 Reviewed state: --reviewed FILE (default ${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/vision-reviewed),
-one line per file: relative/path<TAB>size (control characters in names become ?).
+one line per file: relative/path<TAB>size. Keys are NFC-normalised; backslash and control
+characters are written as \\\\ and \\xNN (\\uNNNN) so distinct names never collide. A reviewed file
+that is not a regular file (FIFO, device) or is over 8 MB is not read (explicit --reviewed:
+exit 64 for a non-regular file, warning and empty for too big). A reviewed file under the board
+is not listed.
 --emit-reviewed prints those lines for the scanned files (not-downloaded files keep their
 existing line). The script never writes any file and never reads file contents (only
 fc-scan for font names, and stat for sizes). Scans stop at 2000 files (truncated; removed
 is then not reported). JSON keys: board, files (path, kind, size, status, downloaded,
-family, style), counts, not_downloaded, removed, symlinks_skipped, unreadable, truncated.
+family, style), counts, not_downloaded, removed, symlinks_skipped, unreadable, duplicates_skipped,
+truncated. JSON values are raw (json escapes them); text output shows ? for control characters.
 --check-kit: find and validate the agentic-kit checkout that holds skills/ui/design-language.md.
 Kit repo: --kit-repo, else $AGENTIC_KIT_REPO, else the first non-empty line of
 ${XDG_CONFIG_HOME:-$HOME/.config}/agentic-kit/kit-repo (leading ~ expanded; must be absolute
 or start with ~). Checks: directory, git work tree, .claude-plugin/plugin.json name is
 agentic-kit. Prints kit_repo, branch (null if detached), dirty, has_design_language, version.
-Needs no board. Only read-only git commands are run.
+Needs no board. Only read-only git commands are run, with a scrubbed GIT_* environment,
+core.fsmonitor/untrackedCache off, submodules ignored and every configured filter.*.clean
+replaced by cat. Residual risk: other hostile repo config could still run code, so only point
+--check-kit at a checkout you trust. A failing git command (corrupt index) exits 5.
 Exit: 0 ok, 2 no board configured, 3 board path missing/unreadable/relative, 4 no kit repo
 configured, 5 kit repo invalid (including a relative path), 64 usage error.
 """
-import json, os, re, subprocess, shutil, sys, unicodedata
+import json, os, re, stat, subprocess, shutil, sys, unicodedata
 
 IMAGE = set("png jpg jpeg gif webp heic heif avif tif tiff svg bmp".split())
 FONT = set("otf ttf ttc woff woff2".split())
@@ -44,11 +52,26 @@ def bad(c):
 
 
 def clean(s):
-    return "".join(c for c in s if not bad(c))
+    return "".join("?" if bad(c) else c for c in s)
+
+
+def trunc(s, n=200):
+    s = str(s)
+    return s if len(s) <= n else s[:n] + "..."
 
 
 def ckey(s):
-    return "".join("?" if bad(c) else c for c in s)
+    """Injective, single-line key: NFC, then backslash and control chars escaped."""
+    out = []
+    for c in unicodedata.normalize("NFC", s):
+        if c == "\\":
+            out.append("\\\\")
+        elif bad(c):
+            o = ord(c)
+            out.append("\\x%02x" % o if o < 0x100 else "\\u%04x" % o if o < 0x10000 else "\\U%08x" % o)
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 def usage(out):
@@ -97,21 +120,72 @@ def default_reviewed():
     return os.path.join(cfg_dir(), "vision-reviewed")
 
 
+READ_CAP = 1024 * 1024
+REVIEWED_CAP = 8 * 1024 * 1024
+
+
+class NotRegular(Exception):
+    pass
+
+
+class TooBig(Exception):
+    pass
+
+
+def read_capped(path, cap):
+    """Bytes of a regular file (symlinks followed), never blocking on FIFOs or devices."""
+    st = os.stat(path)
+    if not stat.S_ISREG(st.st_mode):
+        raise NotRegular(path)
+    if st.st_size > cap:
+        raise TooBig(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as f:
+        data = f.read(cap + 1)
+    if len(data) > cap:
+        raise TooBig(path)
+    return data
+
+
 def first_line(path):
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if line.strip():
-                    return line.strip()
-    except OSError:
+        for line in read_capped(path, READ_CAP).decode("utf-8", "replace").splitlines():
+            if line.strip():
+                return line.strip()
+    except (OSError, NotRegular, TooBig):
         pass
     return ""
 
 
-def git_ro(repo, *args):
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
-    return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True,
-                          timeout=10, env=env)
+def git_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    return env
+
+
+def git_ro(repo, *args, pre=()):
+    """Read-only git with a scrubbed environment and no config-driven helper commands."""
+    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
+    cmd += list(pre) + ["-C", repo] + list(args)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10,
+                          env=git_env())
+
+
+def filter_overrides(repo):
+    """-c options replacing every configured filter.<n>.clean/process by cat (status hashes
+    stat-dirty files through clean filters). Returns None if a name cannot be overridden."""
+    r = git_ro(repo, "config", "-z", "--name-only", "--get-regexp", r"^filter\.")
+    names = set()
+    for key in r.stdout.split("\0"):
+        m = re.match(r"^filter\.(.+)\.[^.]+$", key, re.S)
+        if m:
+            names.add(m.group(1))
+    out = []
+    for n in sorted(names):
+        if "=" in n or "\n" in n:
+            return None
+        out += ["-c", "filter.%s.clean=cat" % n, "-c", "filter.%s.process=" % n]
+    return out
 
 
 def check_kit(arg, as_json):
@@ -127,39 +201,51 @@ def check_kit(arg, as_json):
     path = os.path.expanduser(path)
     if not os.path.isabs(path):
         die(5, "kit repo path from %s is relative (%s); use an absolute path or one starting with ~"
-            % (src, path))
-    path = os.path.abspath(path)
+            % (src, trunc(path)))
+    path = os.path.realpath(path)
     if not os.path.isdir(path):
-        die(5, "kit repo path does not exist or is not a directory: " + path)
-    try:
-        r = git_ro(path, "rev-parse", "--is-inside-work-tree")
-    except (OSError, subprocess.SubprocessError) as ex:
-        die(5, "cannot run git in %s: %s" % (path, ex))
+        die(5, "kit repo path does not exist or is not a directory: " + trunc(path))
+
+    def git(*args, **kw):
+        try:
+            return git_ro(path, *args, **kw)
+        except (OSError, subprocess.SubprocessError) as ex:
+            die(5, "cannot run git in %s: %s" % (trunc(path), trunc(ex)))
+
+    r = git("rev-parse", "--is-inside-work-tree")
     if r.returncode != 0 or r.stdout.strip() != "true":
-        die(5, "not a git work tree: " + path)
+        die(5, "not a git work tree: " + trunc(path))
+    r = git("rev-parse", "--show-toplevel")
+    if r.returncode != 0 or os.path.realpath(r.stdout.strip()) != path:
+        die(5, "%s is not the top level of a git work tree (is it a subdirectory of another repo?)"
+            % trunc(path))
     pj = os.path.join(path, ".claude-plugin", "plugin.json")
     try:
-        with open(pj, encoding="utf-8") as f:
-            meta = json.load(f)
+        meta = json.loads(read_capped(pj, READ_CAP).decode("utf-8"))
         if not isinstance(meta, dict):
-            raise ValueError("not an object")
-    except (OSError, ValueError) as ex:
-        die(5, "cannot read %s (%s); is this the agentic-kit repo?" % (pj, ex))
+            raise ValueError("not a JSON object")
+    except (OSError, NotRegular, TooBig, ValueError, RecursionError) as ex:
+        die(5, "cannot read %s as a plugin manifest (%s); is this the agentic-kit repo?"
+            % (trunc(pj), trunc(type(ex).__name__ + ": " + str(ex))))
     if meta.get("name") != "agentic-kit":
-        die(5, "%s has name %r, expected 'agentic-kit'" % (pj, meta.get("name")))
+        die(5, "%s has name %s, expected 'agentic-kit'" % (trunc(pj), trunc(repr(meta.get("name")))))
     version = meta.get("version")
-    version = version if isinstance(version, str) else None
-    try:
-        r = git_ro(path, "symbolic-ref", "-q", "--short", "HEAD")
-        branch = r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
-        dirty = bool(git_ro(path, "status", "--porcelain").stdout.strip())
-    except (OSError, subprocess.SubprocessError) as ex:
-        die(5, "git failed in %s: %s" % (path, ex))
+    version = trunc(version) if isinstance(version, str) else None
+    r = git("symbolic-ref", "-q", "--short", "HEAD")
+    if r.returncode not in (0, 1):
+        die(5, "git symbolic-ref failed in %s: %s" % (trunc(path), trunc(r.stderr.strip())))
+    branch = r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+    ov = filter_overrides(path)
+    if ov is None:
+        die(5, "refusing to run git status: a filter name in the repo config cannot be neutralised")
+    r = git("status", "--porcelain", "--ignore-submodules=all", pre=ov)
+    if r.returncode != 0:
+        die(5, "git status failed in %s: %s" % (trunc(path), trunc(r.stderr.strip())))
+    dirty = bool(r.stdout.strip())
     has_dl = os.path.isfile(os.path.join(path, "skills", "ui", "design-language.md"))
     if as_json:
-        print(json.dumps({"kit_repo": clean(path), "branch": clean(branch) if branch else None,
-                          "dirty": dirty, "has_design_language": has_dl,
-                          "version": clean(version) if version else None}, indent=2))
+        print(json.dumps({"kit_repo": path, "branch": branch, "dirty": dirty,
+                          "has_design_language": has_dl, "version": version}, indent=2))
     else:
         print("kit_repo: " + clean(path))
         print("branch: " + (clean(branch) if branch else "(detached)"))
@@ -188,12 +274,15 @@ def classify(rel, ext):
 
 
 class Scan:
-    def __init__(self):
+    def __init__(self, skip=None):
         self.files = []
         self.keys = {}
         self.symlinks = []
-        self.unreadable = []   # relative prefixes ending in /
+        self.link_prefixes = []  # key prefixes of symlinks (maybe a replaced directory)
+        self.unreadable = []     # relative prefixes ending in /
+        self.dups = []           # skipped name collisions
         self.truncated = False
+        self.skip = skip         # real path of a file to leave out (the reviewed state file)
 
     def entry(self, e, pre):
         """Per-file handling. False when the cap is hit."""
@@ -206,6 +295,8 @@ class Scan:
             rel, downloaded = pre + real, False
         elif name.startswith(".") or name == "Icon\r":
             return True
+        if self.skip and os.path.realpath(e.path) == self.skip:
+            return True
         try:
             st = os.lstat(e.path)
         except OSError:
@@ -213,10 +304,13 @@ class Scan:
         if getattr(st, "st_flags", 0) & SF_DATALESS:
             downloaded = False
         key = ckey(rel)
-        if key in self.keys:
-            # e.g. a stub and its downloaded twin: keep the first, skip the rest
+        old = self.keys.get(key)
+        if old is not None and (old["downloaded"] or not downloaded):
+            if old["downloaded"] and not downloaded:
+                return True            # stub next to its downloaded twin
+            self.dups.append(rel + " (same key as " + old["path"] + ")")
             return True
-        if len(self.files) >= MAX_FILES:
+        if old is None and len(self.files) >= MAX_FILES:
             self.truncated = True
             return False
         base = rel.rsplit("/", 1)[-1]
@@ -224,8 +318,11 @@ class Scan:
         rec = {"path": rel, "kind": classify(rel, ext), "size": st.st_size,
                "status": "new", "downloaded": downloaded, "family": None, "style": None,
                "_abs": e.path, "_key": key}
+        if old is not None:            # downloaded file replaces its iCloud stub
+            self.files[next(i for i, f in enumerate(self.files) if f is old)] = rec
+        else:
+            self.files.append(rec)
         self.keys[key] = rec
-        self.files.append(rec)
         return True
 
     def walk(self, base):
@@ -241,6 +338,7 @@ class Scan:
             for e in entries:
                 if e.is_symlink():
                     self.symlinks.append(pre + e.name)
+                    self.link_prefixes.append(ckey(pre + e.name) + "/")
                 elif e.is_dir(follow_symlinks=False):
                     if not e.name.startswith("."):
                         subdirs.append((e.path, pre + e.name + "/"))
@@ -270,19 +368,32 @@ def font_names(path):
 
 def load_reviewed(path, explicit):
     state = {}
-    if explicit and os.path.isdir(path):
-        die(64, "--reviewed is a directory: " + path)
+
+    def warn(why):
+        print("agentic-vision-scan: warning: cannot read reviewed file %s (%s); treating as empty"
+              % (clean(trunc(path)), clean(trunc(why))), file=sys.stderr)
+
     try:
-        with open(path, encoding="utf-8", errors="replace", newline="\n") as f:
-            for line in f:
-                line = line.rstrip("\n")
-                if "\t" in line:
-                    k, _, v = line.rpartition("\t")
-                    state[k] = v.strip()
+        data = read_capped(path, REVIEWED_CAP)
+    except FileNotFoundError as ex:
+        if explicit:
+            warn(ex.strerror)
+        return state
+    except NotRegular:
+        if explicit:
+            die(64, "--reviewed is not a regular file: " + trunc(path))
+        warn("not a regular file")
+        return state
+    except TooBig:
+        warn("larger than %d MB" % (REVIEWED_CAP // 1048576))
+        return state
     except OSError as ex:
-        if explicit or not isinstance(ex, FileNotFoundError):
-            print("agentic-vision-scan: warning: cannot read reviewed file %s (%s); treating as empty"
-                  % (clean(path), clean(str(ex.strerror))), file=sys.stderr)
+        warn(ex.strerror)
+        return state
+    for line in data.decode("utf-8", "replace").split("\n"):
+        if "\t" in line:
+            k, _, v = line.rpartition("\t")
+            state[unicodedata.normalize("NFC", k)] = v.strip()
     return state
 
 
@@ -329,12 +440,13 @@ def main(argv):
         os.scandir(board).close()
     except OSError as ex:
         die(3, "cannot read vision board: %s" % ex)
-    sc = Scan()
+    explicit = reviewed is not None
+    rpath = reviewed if explicit else default_reviewed()
+    state = load_reviewed(rpath, explicit)
+    rv, rb = os.path.realpath(rpath), os.path.realpath(board)
+    sc = Scan(skip=rv if rv.startswith(rb.rstrip(os.sep) + os.sep) else None)
     sc.walk(board)
     files = sc.files
-
-    explicit = reviewed is not None
-    state = load_reviewed(reviewed if explicit else default_reviewed(), explicit)
     for f in files:
         key = f["_key"]
         if f["downloaded"]:
@@ -344,7 +456,7 @@ def main(argv):
             f["status"] = "unchanged" if key in state else "new"
         if f["kind"] == "font" and f["downloaded"]:
             f["family"], f["style"] = font_names(f["_abs"])
-    cut_prefixes = [ckey(pre) for pre in sc.unreadable]
+    cut_prefixes = [ckey(pre) for pre in sc.unreadable] + sc.link_prefixes
     if sc.truncated:
         removed = []   # unscanned files cannot be told apart from deleted ones
     else:
@@ -374,7 +486,7 @@ def main(argv):
         print(json.dumps({"board": board, "files": files, "counts": counts,
                           "not_downloaded": nd, "removed": removed,
                           "symlinks_skipped": sc.symlinks, "unreadable": sc.unreadable,
-                          "truncated": sc.truncated}, indent=2))
+                          "duplicates_skipped": sc.dups, "truncated": sc.truncated}, indent=2))
         return 0
 
     out = ["board: " + clean(tilde(board))]
@@ -403,6 +515,7 @@ def main(argv):
     section("removed", removed)
     section("symlinks skipped", sc.symlinks)
     section("unreadable folders", sc.unreadable)
+    section("skipped (name collision)", sc.dups)
     print("\n".join(out))
     return 0
 
