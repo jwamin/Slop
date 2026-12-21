@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reject files that must never be committed.
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)xcuserdata/|\.xcuserstate$|(^|/)\.env(\.|$)|\.(p12|pem|key|mobileprovision|provisionprofile)$|credentials\.json$')
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing to commit these files (see AGENTS.md guardrails):" >&2
+  echo "$bad" >&2
+  exit 1
+fi
