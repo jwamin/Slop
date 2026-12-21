@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# agentic-init: set up the current git project for the agentic-kit workflow.
+#
+#   agentic-init [--dry-run] [--update]
+#
+# Run from anywhere inside the project. It is on PATH while the plugin is enabled, and
+# the /agentic-kit:init skill runs it for you.
+#
+# What it does (idempotent, never deletes anything):
+#   1. Creates AGENTS.md, CLAUDE.md and agentic.deny-paths from template/ if missing.
+#   2. Copies the git hooks into <project>/.githooks/ (so teammates get them).
+#   3. Unions the kit's permission rules into .claude/settings.json (needs python3).
+#   4. Sets core.hooksPath to .githooks if it is unset.
+# --update additionally overwrites .githooks/commit-msg and pre-commit with the kit's
+# current versions. AGENTS.md / CLAUDE.md / agentic.deny-paths are never overwritten.
+# If AGENTS.md already existed, it is checked (read-only, also with --dry-run) for the
+# contract headings: "Build, test, run", "Rules that are easy to break", "Shared files",
+# "Protected paths" (reported as `missing`) and "Guardrails", "Code map", "Roles",
+# "Parallel work", "Design" (reported as `note`). Warning only; exit status stays 0.
+set -euo pipefail
+
+dry=0; update=0
+for a in "$@"; do
+  case "$a" in
+    --dry-run) dry=1 ;;
+    --update) update=1 ;;
+    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "agentic-init: unknown option $a" >&2; exit 2 ;;
+  esac
+done
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+tpl="$here/../template"
+[ -d "$tpl" ] || { echo "agentic-init: template directory not found next to this script" >&2; exit 1; }
+root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "agentic-init: run inside a git repository" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "agentic-init: python3 is required for the settings merge" >&2; exit 1; }
+
+say() { if [ $dry -eq 1 ]; then echo "[dry-run] $*"; else echo "$*"; fi; }
+doit() { [ $dry -eq 1 ] || "$@"; }
+
+echo "project: $root"
+
+# 1. Starter docs
+agents_existed=0; [ -e "$root/AGENTS.md" ] && agents_existed=1
+for f in AGENTS.md CLAUDE.md agentic.deny-paths; do
+  if [ -e "$root/$f" ]; then echo "ok       $f exists (left alone)"
+  else say "create   $f"; doit cp "$tpl/$f" "$root/$f"; fi
+done
+
+# 1b. Contract headings in a pre-existing AGENTS.md (read-only, warning only)
+has_heading() { grep -qiE "^[[:space:]]{0,3}#{1,6}[[:space:]]+$1[[:space:]#]*\$" "$root/AGENTS.md"; }
+if [ $agents_existed -eq 1 ]; then
+  req() { has_heading "$1" || echo "missing  AGENTS.md has no \"## $2\" heading ($3)"; }
+  req "Build, test, run" "Build, test, run" "agents will stop and ask for build/test commands"
+  req "Rules that are easy to break" "Rules that are easy to break" "agents treat it as empty"
+  req "Shared files" "Shared files" "agents treat it as empty"
+  req "Protected paths" "Protected paths" "agents treat it as empty"
+  for h in "Guardrails" "Code map" "Roles" "Parallel work" "Design"; do
+    has_heading "$h" || echo "note     AGENTS.md has no \"## $h\" heading (recommended)"
+  done
+fi
+
+# 2. Git hooks
+doit mkdir -p "$root/.githooks"
+for h in commit-msg pre-commit; do
+  dest="$root/.githooks/$h"
+  if [ ! -e "$dest" ]; then say "create   .githooks/$h"; doit cp "$tpl/githooks/$h" "$dest"; doit chmod +x "$dest"
+  elif [ $update -eq 1 ] && ! cmp -s "$tpl/githooks/$h" "$dest"; then say "update   .githooks/$h"; doit cp "$tpl/githooks/$h" "$dest"; doit chmod +x "$dest"
+  elif cmp -s "$tpl/githooks/$h" "$dest"; then echo "ok       .githooks/$h up to date"
+  else echo "differs  .githooks/$h (yours kept; use --update to replace with the kit's)"; fi
+done
+
+# 3. Permission rules
+doit mkdir -p "$root/.claude"
+if [ $dry -eq 0 ]; then
+  python3 - "$tpl/settings.json" "$root/.claude/settings.json" <<'PY'
+import json, os, sys
+base = json.load(open(sys.argv[1]))
+path = sys.argv[2]
+cur = json.load(open(path)) if os.path.exists(path) else {}
+perms = cur.setdefault("permissions", {})
+added = 0
+for kind, rules in base.get("permissions", {}).items():
+    lst = perms.setdefault(kind, [])
+    for r in rules:
+        if r not in lst:
+            lst.append(r); added += 1
+with open(path, "w") as f:
+    json.dump(cur, f, indent=2); f.write("\n")
+print(f"settings  {added} rule(s) added to .claude/settings.json")
+PY
+else
+  echo "[dry-run] merge permission rules into .claude/settings.json"
+fi
+
+# 4. hooksPath
+current=$(git -C "$root" config --local core.hooksPath || true)
+if [ -z "$current" ]; then say "config   core.hooksPath = .githooks"; doit git -C "$root" config core.hooksPath .githooks
+elif [ "$current" = ".githooks" ]; then echo "ok       core.hooksPath"
+else echo "NOTE     core.hooksPath is '$current', not .githooks. Call .githooks/commit-msg and pre-commit from your hooks, or change it yourself."; fi
+
+echo
+echo "Next: fill in the TODOs in AGENTS.md, add Edit(...)/Write(...) deny rules for your Protected paths, then commit."
+echo "In a fresh clone, run: git config core.hooksPath .githooks"

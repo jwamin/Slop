@@ -1,0 +1,7 @@
+#!/bin/sh
+# Managed by agentic-kit (copied by agentic-init; re-run it with --update to refresh).
+# Reject Claude attribution in commit messages.
+if grep -qiE 'co-authored-by:.*(claude|anthropic)|claude-session:|generated with \[?claude' "$1"; then
+  echo "commit-msg: remove Claude attribution lines (see agentic AGENTS.base.md)." >&2
+  exit 1
+fi
