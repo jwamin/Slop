@@ -1,0 +1,53 @@
+# Shirty – T-shirt designer (SwiftUI, Apple platforms)
+
+## Context
+Build a simple t-shirt design app in the existing `/Users/jossy/Developer/github/Shirty` Xcode project (SwiftUI multiplatform template: iOS/iPadOS/macOS/visionOS, deployment target 27.0, Swift 5, Core Data + CloudKit boilerplate with a placeholder `Item` entity and list `ContentView`). Users pick a shirt colour, add images/logos/SVGs/text to the front, back and sleeves, and export to image. UI stays simple; architecture must allow a 3D preview later without rewriting the design model. Apple platforms only for now. **Platform priority: iOS (iPhone first, then iPad) is primary; macOS is secondary.** Design and test iPhone-first (touch gestures, compact layout, bottom tool strip); macOS gets pointer/keyboard adaptations after the iOS behaviour works. visionOS is not enabled in the project.
+
+## Architecture
+- **Model (pure Swift, Codable, no UI):** `Design` → `[Area: Layer stack]`, where `Area` = front, back, leftSleeve, rightSleeve. `Layer` enum/struct: `.text(TextSpec)`, `.image(ImageRef)`, `.svg(SVGRef)`; shared transform (position normalised 0–1 in area, scale, rotation, opacity, z-order). Shirt colour stored on `Design`.
+- **Persistence:** swap the `Item` entity for `DesignRecord` (id, name, updatedAt, `designJSON` Data, thumbnail, external-storage `assets`). Keep `Persistence.swift`; CloudKit (`NSPersistentCloudKitContainer`) is the store, so designs, projects and assets sync across iPhone/iPad/Mac. In-memory stores (tests/previews) skip CloudKit. The iCloud container must be selected under Signing & Capabilities.
+- **Rendering:** one `AreaCanvasView(area:design:)` SwiftUI view renders a layer stack at a given pixel size. The editor, thumbnails and export all use it, so there is one rendering path. Export uses `ImageRenderer` (scale to print size, transparent background).
+- **Shirt template:** vector shirt silhouette (SwiftUI `Shape`, tinted by colour) with defined print-area rects per `Area`. Mockup = shirt shape + each area's canvas composited into its rect. Print-area rects live in one `ShirtTemplate` struct so a 3D model can later map the same area textures to UV regions (SceneKit/RealityKit; area PNGs become material textures).
+- **SVG:** `NSImage` loads SVG natively on macOS but `UIImage(data:)` does not on iOS, so both platforms use the SwiftDraw package (Zlib licence, SPM, v0.31). `AssetStore.svgImage(for:pixelWidth:)` rasterises at the size needed (power-of-two buckets, cached), so SVGs stay sharp at print size. Original SVG data is kept in `AssetRecord`.
+- **Images:** `PhotosPicker` + `fileImporter` (drag-and-drop on macOS/iPad); stored in `assets`, referenced by ID. Stored as `AssetRecord` (external binary) in Core Data so they sync via CloudKit with the designs (not as local files).
+
+## UI (simple)
+- Single editor screen: top segmented picker (Front / Back / L Sleeve / R Sleeve), centre canvas on shirt mockup, bottom/side tool strip: Colour, Add Image, Add Text, Layers, Export.
+- Layer interaction: tap to select; drag, pinch, rotate gestures (iOS) / drag + handles (macOS). Inspector for selected layer (colour, font, size, opacity, delete, reorder).
+- Shirt colour: preset swatches + `ColorPicker`.
+- Home: grid of saved designs (replaces `ContentView` list), New / Duplicate / Delete.
+- Adaptive layout, iPhone first: compact sheet-based inspector and bottom tool strip; iPad/macOS get an inspector sidebar (`NavigationSplitView`) as a secondary pass.
+
+## Projects & tags (optional organisation)
+- `ProjectRecord` (capsule / brand / collection) with a to-many `designs` relationship; `DesignRecord.project` is optional and nullified on project delete, so designs are never lost.
+- Free-form `tags` live on `Design`. Home has a filter menu (All / No Project / project / #tag), "Move to Project", "Edit Tags". Nothing requires either.
+
+## Shirt styles and previews
+- `ShirtStyle` (classic tee, babydoll) lives on `Design`; each style has its own silhouette, print areas and print sizes in `ShirtTemplate`. Older saved designs without the field decode as classic.
+- Mockup views: front, back, left, right (`ShirtSide`, wearer's left/right). Sleeve prints are turned to follow the sleeve slope, foreshortened to suggest wrapping round the arm, and clipped to the garment outline. Side views show the sleeve face-on plus a squeezed strip of the front/back print wrapping round the torso (an approximation, not a 3D projection; that is the later 3D milestone).
+- The editor edits sleeves flat and face-on; the Preview toggle shows the oriented result.
+
+## Export (v1)
+- Per-area transparent PNG at print resolution (e.g. 4500×5400 for front/back, smaller for sleeves).
+- Mockup PNGs for front, back, left and right (shirt coloured, all areas placed).
+- Share via `ShareLink` / `fileExporter`. PDF/SVG deferred.
+
+## Milestones
+1. (done) Replace template: remove `Item`, add model types + `DesignRecord`, home grid (`ShirtyApp.swift`, `ContentView.swift`, `Persistence.swift`, `Shirty.xcdatamodeld`).
+2. (done) Shirt template shape + area canvas + colour picker.
+3. (done) Text and image layers with gesture editing and inspector.
+4. (done) SVG import.
+5. (done) Export (area PNGs + mockup) and save/load.
+6. (done: undo/redo; thumbnails use the live mockup) Polish: undo/redo (snapshot `Design` values), thumbnails, platform tweaks.
+7. Later: 3D preview (`SceneView`/RealityKit) using area textures.
+
+## Critical files
+- `Shirty/ShirtyApp.swift`, `Shirty/ContentView.swift`, `Shirty/Persistence.swift`, `Shirty/Shirty.xcdatamodeld/…/contents`, `Shirty/Shirty.entitlements`
+- New: `Shirty/Model/` (Design, Layer, ShirtTemplate), `Shirty/Views/` (Editor, AreaCanvasView, Inspector, Home), `Shirty/Export/Exporter.swift`
+- Tests: `ShirtyTests/` for model Codable round-trip and export sizes.
+
+## Verification
+- `xcodebuild` build for iOS Simulator and macOS destinations.
+- Unit tests: Design JSON round-trip; transform normalisation; exporter output pixel dimensions and transparency.
+- Verify on an iPhone simulator first (run unit tests with an iOS Simulator destination), then macOS.
+- Manual: create design with colour + image + SVG + text on all four areas, export, open PNGs and confirm placement matches the editor; relaunch to confirm persistence; try on iPhone, iPad and Mac.
