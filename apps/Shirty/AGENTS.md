@@ -38,16 +38,7 @@ Agents must not edit these (the user does, in Xcode); `.claude/settings.json` de
 - `Shirty/Shirty.entitlements` (iCloud container, push)
 
 ## Roles
-Provided by the `agentic-kit` plugin (user scope): `agentic-kit:architect`, `agentic-kit:implementer`, `agentic-kit:tester`, `agentic-kit:reviewer`. This file supplies the project-specific rules they read. The main session is the orchestrator. The plugin is the generalised form of this workflow; its `agentic-kit:workflow` skill describes how to run it.
-
-| Role | Does | Edits files? |
-|---|---|---|
-| architect | Plans, splits work into independent tasks, lists the files each task may touch | No (returns plan text; orchestrator writes `docs/PLAN.md`) |
-| implementer | Builds one scoped task with tests, in its own worktree | Yes, only its task's files |
-| tester | Builds, runs tests, captures snapshots, reports exact results | No |
-| reviewer | Reviews a diff for bugs and rule violations, gives a verdict | No |
-
-Flow: architect plan → user approves → implementers in parallel → tester → reviewer → user merges. A failing tester or reviewer sends the task back to its implementer.
+Subagents come from the `agentic-kit` plugin (user scope): `agentic-kit:architect`, `:implementer`, `:tester`, `:reviewer`, `:designer`, `:ux-expert`. The plugin defines each role and the flow between them; this file supplies the project-specific rules they read. Multi-task work follows `/agentic-kit:workflow` (long form in `docs/WORKFLOW.md`). The main session is the orchestrator and writes `docs/PLAN.md`.
 
 ## Parallel work
 - Each parallel implementer works in its own git worktree under `../Shirty-worktrees/<name>` on branch `task/<name>`.
