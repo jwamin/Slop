@@ -1,0 +1,3 @@
+[submodule "apps/cleaned-my-tv/upstream/cleanyourtv"]
+	path = apps/cleaned-my-tv/upstream/cleanyourtv
+	url = https://github.com/jwamin/cleanyourtv.git
