@@ -30,6 +30,8 @@ git clone git@github.com:jwamin/slop.git
 cd slop
 ```
 
+`cleaned-my-tv` includes a git submodule (a pinned copy of another repo). Clone with `--recurse-submodules`, or run `git submodule update --init` afterwards, to fetch it. Every other project is plain files.
+
 ### Work on one project
 
 Go into the project's folder and follow its own README. You don't need to touch the rest.
@@ -96,6 +98,7 @@ Run `claude` from the repo root, or from inside a project folder to keep it focu
 
 - The original repos still exist and are unchanged. This repo is now the home for new work, so don't commit to both.
 - Each project keeps its own dependencies (`node_modules`, `target`, build folders). They're ignored by the project's `.gitignore`, so they won't be committed.
+- Submodules live at their full path (`apps/cleaned-my-tv/upstream/cleanyourtv`), and `.gitmodules` sits at the repo root. Only add one when you need a pinned dependency you don't want to copy in.
 - GitHub Actions workflows and git hooks inside `apps/*` are not active from this repo's root. Move a workflow to `.github/workflows/` at the root to enable it, and add `paths:` filters so it only runs for its own project.
 
 ## Licence
