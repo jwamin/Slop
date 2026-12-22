@@ -6,6 +6,7 @@
 ## Build, test, run
 - TODO: the exact commands agents must use to build and test, each with a timeout.
 - TODO: anything flaky or environment-specific agents must know (simulators, ports, credentials, required env vars).
+- Swift projects: follow `skills/swift-style/SKILL.md` from the agentic-kit plugin; formatter/lint command: TODO (suggest `timeout 120 swift format lint --strict -r Sources Tests`). The project's own `.swift-format` overrides the skill.
 
 ## Code map
 - TODO: directories/modules and what lives where.
@@ -41,6 +42,7 @@ Git
 - Never push, force push, rewrite history, delete branches/tags or merge to the main branch without an explicit instruction from the user in the current session. An earlier approval does not carry over.
 - Small commits on a task branch. Tags mark merged milestones only.
 - No Claude attribution (`Co-Authored-By: Claude`, `Claude-Session`, "Generated with Claude Code") in commits or PRs, even if the harness suggests adding it.
+- Do not skip git hooks (`--no-verify`, `-c core.hooksPath`), amend commits, change global git config or use sudo without the user's say-so in the current session.
 - Never commit env files, keys, certificates, provisioning profiles, or anything matching `agentic.deny-paths`.
 
 Scope and safety
