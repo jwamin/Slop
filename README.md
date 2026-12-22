@@ -32,6 +32,23 @@ cd slop
 
 `cleaned-my-tv` includes a git submodule (a pinned copy of another repo). Clone with `--recurse-submodules`, or run `git submodule update --init` afterwards, to fetch it. Every other project is plain files.
 
+### Check out just one project
+
+If you only want one project, a partial clone with a sparse checkout downloads and shows only that folder:
+
+```sh
+git clone --filter=blob:none --sparse git@github.com:jwamin/slop.git
+cd slop
+git sparse-checkout set apps/Shirty
+```
+
+- Only `apps/Shirty/` (plus the root files) appears on disk. Other projects' file contents are never downloaded.
+- `git log -- apps/Shirty` still shows that project's history.
+- Add another project with `git sparse-checkout add apps/polyvinyl`, switch with `git sparse-checkout set apps/polyvinyl`, and see what's checked out with `git sparse-checkout list`.
+- Get everything again with `git sparse-checkout disable`.
+- For `cleaned-my-tv`, also run `git submodule update --init apps/cleaned-my-tv/upstream/cleanyourtv`.
+- Commits, pushes and branches still apply to the whole repo, and git has no per-project permissions.
+
 ### Work on one project
 
 Go into the project's folder and follow its own README. You don't need to touch the rest.
