@@ -1,5 +1,9 @@
 # slop
 
+> *There is nothing so useless as doing efficiently that which should not be done at all.*
+>
+> — Peter Drucker, "Managing for Business Effectiveness", *Harvard Business Review* (1963)
+
 My AI vibe-coded projects in one repo. Each lives in `apps/<name>/` with its own README and its history.
 
 | Project | What it is |
