@@ -1,0 +1,20 @@
+{
+  "created": "2026-11-23T07:30:19-0500",
+  "home": "com.gathin.tvhome/.MainActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch6.txt",
+  "packages": {
+    "com.amazon.amazonvideo.livingroom": "enabled",
+    "com.disney.disneyplus": "enabled",
+    "com.gathin.tvhome": "enabled",
+    "com.google.android.apps.tv.launcherx": "disabled",
+    "com.google.android.youtube.tv": "enabled",
+    "com.netflix.ninja": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}

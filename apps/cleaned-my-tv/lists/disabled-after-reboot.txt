@@ -1,0 +1,17 @@
+package:com.google.android.apps.tv.launcherx
+package:com.google.android.feedback
+package:com.google.android.tungsten.setupwraith
+package:com.qterics.da.product
+package:com.sony.dtv.b2b.softap
+package:com.sony.dtv.b2b.vendorprotocol
+package:com.sony.dtv.customersupport
+package:com.sony.dtv.da.service
+package:com.sony.dtv.demosupport
+package:com.sony.dtv.demosystemsupport
+package:com.sony.dtv.multiscreendemo
+package:com.sony.dtv.promos
+package:com.sony.dtv.smarthelp
+package:com.sony.dtv.sonybugreportsys
+package:com.sonyericsson.idd.agent
+package:tv.samba.ssm
+package:tv.samba.ssm.ui

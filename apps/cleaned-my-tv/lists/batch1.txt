@@ -1,0 +1,8 @@
+# Batch 1 from examples/sony-bravia-4k-vh21-us: ACR and telemetry
+tv.samba.ssm
+tv.samba.ssm.ui
+com.qterics.da.product
+com.sony.dtv.da.service
+com.sonyericsson.idd.agent
+com.sony.dtv.sonybugreportsys
+com.google.android.feedback

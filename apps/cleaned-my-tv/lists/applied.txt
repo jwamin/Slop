@@ -1,0 +1,33 @@
+# Every package disabled on this TV, in the order applied (batches 1-6, see lists/batch*.txt).
+# The stock launcher com.google.android.apps.tv.launcherx was disabled by build-and-install.sh, not this list:
+# pass it to restore.sh as the extra argument.
+
+tv.samba.ssm
+tv.samba.ssm.ui
+com.qterics.da.product
+com.sony.dtv.da.service
+com.sonyericsson.idd.agent
+com.sony.dtv.sonybugreportsys
+com.google.android.feedback
+com.sony.dtv.demosupport
+com.sony.dtv.demosystemsupport
+com.sony.dtv.multiscreendemo
+com.sony.dtv.promos
+com.sony.dtv.customersupport
+com.sony.dtv.smarthelp
+com.google.android.tungsten.setupwraith
+com.sony.dtv.gestureapp
+com.sony.dtv.sensingcamera.fwupdate
+com.sony.dtv.sensingcamera.settings
+com.sony.dtv.distancealert
+com.sony.dtv.voicesearch
+com.sony.dtv.assistantadapter
+com.sony.dtv.airplayapp
+com.sony.dtv.homekit
+com.sonyericsson.dlna
+com.sony.huey.dlna.module
+com.sony.huey.dlna.renderersettings
+com.netflix.ninja
+com.google.android.youtube.tv
+com.amazon.amazonvideo.livingroom
+com.disney.disneyplus

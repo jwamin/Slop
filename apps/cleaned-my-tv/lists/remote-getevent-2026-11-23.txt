@@ -1,0 +1,62 @@
+add device 1: /dev/input/event4
+  name:     "virtual-search"
+could not get driver version for /dev/input/js0, Invalid argument
+add device 2: /dev/input/event3
+  name:     "SONY TV VRC 001"
+add device 3: /dev/input/event2
+  name:     "mtkinp_pad_events"
+add device 4: /dev/input/event1
+  name:     "mtkinp_ir_events"
+add device 5: /dev/input/event0
+  name:     "Mic Switch"
+could not get driver version for /dev/input/mice, Inappropriate ioctl for device
+[     634.695479] /dev/input/event3: EV_REP       REP_DELAY            00000000            
+[     634.695479] /dev/input/event3: EV_REP       REP_PERIOD           00000000            
+[     634.695479] /dev/input/event3: EV_MSC       MSC_SCAN             000c0547            
+[     634.695479] /dev/input/event3: EV_KEY       KEY_ASSISTANT        DOWN                
+[     634.695479] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     634.949711] /dev/input/event3: EV_MSC       MSC_SCAN             000c0547            
+[     634.949711] /dev/input/event3: EV_KEY       KEY_ASSISTANT        UP                  
+[     634.949711] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     636.429724] /dev/input/event3: EV_MSC       MSC_SCAN             000c04eb            
+[     636.429724] /dev/input/event3: EV_KEY       01eb                 DOWN                
+[     636.429724] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     636.729753] /dev/input/event3: EV_MSC       MSC_SCAN             000c04eb            
+[     636.729753] /dev/input/event3: EV_KEY       01eb                 UP                  
+[     636.729753] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     637.689749] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     637.689749] /dev/input/event3: EV_KEY       01ea                 DOWN                
+[     637.689749] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     637.969758] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     637.969758] /dev/input/event3: EV_KEY       01ea                 UP                  
+[     637.969758] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     671.749299] /dev/input/event3: EV_MSC       MSC_SCAN             000c0547            
+[     671.749299] /dev/input/event3: EV_KEY       KEY_ASSISTANT        DOWN                
+[     671.749299] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     671.929292] /dev/input/event3: EV_MSC       MSC_SCAN             000c0547            
+[     671.929292] /dev/input/event3: EV_KEY       KEY_ASSISTANT        UP                  
+[     671.929292] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     672.969276] /dev/input/event3: EV_MSC       MSC_SCAN             000c04eb            
+[     672.969276] /dev/input/event3: EV_KEY       01eb                 DOWN                
+[     672.969276] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     673.229697] /dev/input/event3: EV_MSC       MSC_SCAN             000c04eb            
+[     673.229697] /dev/input/event3: EV_KEY       01eb                 UP                  
+[     673.229697] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     675.509288] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     675.509288] /dev/input/event3: EV_KEY       01ea                 DOWN                
+[     675.509288] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     675.729316] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     675.729316] /dev/input/event3: EV_KEY       01ea                 UP                  
+[     675.729316] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     680.569278] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     680.569278] /dev/input/event3: EV_KEY       01ea                 DOWN                
+[     680.569278] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     680.829327] /dev/input/event3: EV_MSC       MSC_SCAN             000c04ea            
+[     680.829327] /dev/input/event3: EV_KEY       01ea                 UP                  
+[     680.829327] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     683.929708] /dev/input/event3: EV_MSC       MSC_SCAN             000c0221            
+[     683.929708] /dev/input/event3: EV_KEY       KEY_SEARCH           DOWN                
+[     683.929708] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            
+[     684.109645] /dev/input/event3: EV_MSC       MSC_SCAN             000c0221            
+[     684.109645] /dev/input/event3: EV_KEY       KEY_SEARCH           UP                  
+[     684.109645] /dev/input/event3: EV_SYN       SYN_REPORT           00000000            

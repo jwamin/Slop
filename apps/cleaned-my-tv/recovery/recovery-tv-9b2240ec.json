@@ -1,0 +1,21 @@
+{
+  "created": "2026-11-23T07:22:22-0500",
+  "home": "com.google.android.apps.tv.launcherx/.home.VanillaModeHomeActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch2.txt",
+  "packages": {
+    "com.google.android.apps.tv.launcherx": "enabled",
+    "com.sony.dtv.customersupport": "enabled",
+    "com.sony.dtv.demosupport": "enabled",
+    "com.sony.dtv.demosystemsupport": "enabled",
+    "com.sony.dtv.multiscreendemo": "enabled",
+    "com.sony.dtv.promos": "enabled",
+    "com.sony.dtv.smarthelp": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}
