@@ -1,0 +1,5 @@
+# BRAVIA CAM (owner doesn't use it)
+com.sony.dtv.gestureapp
+com.sony.dtv.sensingcamera.fwupdate
+com.sony.dtv.sensingcamera.settings
+com.sony.dtv.distancealert

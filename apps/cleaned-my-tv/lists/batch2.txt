@@ -1,0 +1,7 @@
+# Batch 2 from examples/sony-bravia-4k-vh21-us: demo mode, promos, help tiles (sonyselect not installed here)
+com.sony.dtv.demosupport
+com.sony.dtv.demosystemsupport
+com.sony.dtv.multiscreendemo
+com.sony.dtv.promos
+com.sony.dtv.customersupport
+com.sony.dtv.smarthelp

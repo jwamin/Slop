@@ -1,0 +1,2 @@
+# setup wizard, after re-joining Wi-Fi
+com.google.android.tungsten.setupwraith

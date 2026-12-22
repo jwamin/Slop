@@ -1,0 +1,16 @@
+{
+  "created": "2026-11-23T07:25:58-0500",
+  "home": "com.google.android.apps.tv.launcherx/.home.VanillaModeHomeActivity",
+  "host": "TV_IP",
+  "list": "~/cleanyourtv/work/batch3.txt",
+  "packages": {
+    "com.google.android.apps.tv.launcherx": "enabled",
+    "com.google.android.tungsten.setupwraith": "enabled"
+  },
+  "settings": {
+    "animator_duration_scale": "null",
+    "transition_animation_scale": "1.0",
+    "window_animation_scale": "1.0"
+  },
+  "version": 1
+}

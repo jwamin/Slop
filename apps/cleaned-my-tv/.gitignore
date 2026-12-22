@@ -1,0 +1,4 @@
+# ADB keys and other credentials never go in this repo
+adbkey*
+*.pem
+.DS_Store
