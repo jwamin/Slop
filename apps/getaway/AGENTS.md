@@ -37,7 +37,6 @@ Getaway is a SwiftUI and Metal procedural-terrain demo targeting macOS, iOS/iPad
 ## Code conventions
 
 - Use four-space indentation and existing Swift/Metal naming conventions.
-- Prefer strong Swift types, `let` for constants, and async/await over Combine.
-- Avoid force unwrapping.
+- Use async/await over Combine. Avoid force unwrapping.
 - Keep changes scoped and do not alter signing settings or bundle identifiers unless requested.
 - Update `README.md` when controls, requirements, major rendering features, or project layout change.
