@@ -21,6 +21,7 @@ TV's details, the history, the gotchas found on this set and the open to-do list
 - **Redacted data.** Identifiers in `backup/` and `recovery/` are replaced with `REDACTED_*` / `<tv-ip>` placeholders.
   Keep it that way: never commit a real serial, Android ID, MAC/Bluetooth address, IP, Wi-Fi name, local path
   or ADB key. Redact before committing any new snapshot.
+  This differs from upstream's `AGENTS.md`, which keeps `backup/` and `shots/` out of git: here the redacted snapshots are committed on purpose.
 - **Upstream safety rules apply**: disable, never uninstall; small batches with a screenshot between; Home
   guard; ask before anything in regular use. See `upstream/cleanyourtv/AGENTS.md`.
 - **Don't change the submodule's tracked files in a commit.** Apply `launcher/config.patch` locally to build,
@@ -29,7 +30,7 @@ TV's details, the history, the gotchas found on this set and the open to-do list
   submodule stays clean at its pinned commit.
 - **Keep the record current.** Every change on the TV goes into `lists/` (a new `batchN.txt` and `applied.txt`)
   and the README's history and to-do list, in the same commit. Use dates, not "today".
-- **Updating upstream**: sync the fork (`gh repo sync jwamin/cleanyourtv`), run `git submodule update --remote apps/cleaned-my-tv/upstream/cleanyourtv`, then check `launcher/config.patch` still applies
+- **Updating upstream**: sync the fork (`gh repo sync jwamin/cleanyourtv`), then from the repository root run `git submodule update --remote apps/cleaned-my-tv/upstream/cleanyourtv`, then check `launcher/config.patch` still applies
   and the `examples/sony-bravia-4k-vh21-us` header for new findings, then commit the submodule bump.
 - The TV's address comes from the `TV_HOST` environment variable (shell or a git-ignored `.env`), never from a file in the repo. It listens on port 5555 when Network debugging is on. If it
   doesn't answer, the person has to switch Network debugging on and accept the prompt on the TV.
