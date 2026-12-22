@@ -28,18 +28,7 @@ House style is retrofuturism: bright flat colour blocks, very large type, consis
 - Design language: comes from the agentic-kit plugin (`skills/ui/design-language.md`, maintained with /agentic-kit:vision). Record only project deviations in this section.
 
 ## Roles
-Subagents provided by the `agentic-kit` plugin (invoke as `agentic-kit:<role>`). The main session is the orchestrator.
-
-| Role | Does | Edits files? |
-|---|---|---|
-| architect | Plans, splits work into independent tasks, lists the files each task may touch | No (returns plan text; the orchestrator writes the plan doc) |
-| implementer | Builds one scoped task with tests, in its own worktree | Yes, only its task's files |
-| tester | Builds, runs tests, reports exact results | No |
-| reviewer | Reviews a diff for bugs and rule violations, gives a verdict | No |
-| designer | Owns the design system and icon, applies UI changes in the house style, iterates on its own checklist | Yes, only its task's files |
-| ux-expert | Audits UI for flow, accessibility, hierarchy, copy and consistency; re-audits after fixes | No |
-
-Flow: architect plan → user approves → implementers in parallel → tester → reviewer → user merges. A failing tester or reviewer sends the task back to its implementer. UI tasks add a loop: designer ↔ ux-expert (max 3 rounds), then tester and reviewer. The `/agentic-kit:workflow` skill has the step-by-step playbook and `/agentic-kit:ui` the UI loop.
+Subagents come from the `agentic-kit` plugin (`agentic-kit:architect`, `:implementer`, `:tester`, `:reviewer`, `:designer`, `:ux-expert`); the plugin defines each role and the flow between them. Multi-task work follows `/agentic-kit:workflow`, UI work `/agentic-kit:ui`. The main session is the orchestrator.
 
 ## Parallel work
 - Each parallel implementer works in its own git worktree (`../<project>-worktrees/<name>`) on branch `task/<name>`.

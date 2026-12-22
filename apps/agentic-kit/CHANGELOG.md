@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- `/agentic-kit:workflow` gains a "When to use this" section (separable tasks or Shared files; small changes go direct). Projects' `CLAUDE.md` no longer says to spawn the subagents or use plan mode for every multi-file change; it points at the skill. `template/CLAUDE.md` is updated; installed copies are never overwritten, so edit them by hand.
+- `template/AGENTS.md` Roles section is now a pointer to the plugin's agents and `/agentic-kit:workflow` instead of a copy of the role table, so projects can't drift from the six roles.
+
 ## 0.4.0
 - The vision board is now global: one flat folder for all projects (`AGENTIC_VISION_BOARD` or `~/.config/agentic-kit/vision-board`). The design language lives in the kit as `skills/ui/design-language.md` and ships to every project through the plugin.
 - `/agentic-kit:vision` writes the learnings on a new branch in a git worktree of a configured kit checkout (`AGENTIC_KIT_REPO` or `~/.config/agentic-kit/kit-repo`), commits there and never pushes. You review, push, open a PR and bump the version; projects update with `claude plugin update agentic-kit@agentic-kit`.

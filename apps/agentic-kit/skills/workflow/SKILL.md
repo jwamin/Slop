@@ -3,6 +3,9 @@ description: Run a role-based, parallel change with architect, implementer, test
 ---
 Orchestrate the change below using the agentic-kit roles. You are the orchestrator; the project's `AGENTS.md` holds the build/test commands, Shared files, Protected paths and guardrails. Read it first and obey it.
 
+## When to use this
+Use it when the work splits into separable tasks on disjoint files, or touches a Shared file listed in the project's `AGENTS.md`. Each subagent re-reads the code it needs, so for a small or single-area change skip it and work directly, with plan mode only if the change is risky. The main session orchestrates and is the only one that writes the plan doc.
+
 ## 1. Plan
 - Spawn the `agentic-kit:architect` subagent with the goal. It returns tasks, each with: goal, files it may touch, files it must not touch, tests to add, how to verify, and which tasks can run in parallel.
 - Write the plan to the project's plan doc (the architect cannot). Show it to the user and **wait for approval**. Ask the user about every open question the architect raised.

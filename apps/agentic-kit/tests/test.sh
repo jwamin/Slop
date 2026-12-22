@@ -116,7 +116,7 @@ assert s["model"] == "x"
 assert "Bash(ls)" in p["allow"] and "Edit(Secret.txt)" in p["deny"]
 assert "Bash(git push --force*)" in p["deny"] and "Bash(git push*)" in p["ask"]
 PY
-grep -q "agentic-kit:architect" CLAUDE.md && ok || fail "CLAUDE.md mentions agents"
+grep -q "/agentic-kit:workflow" CLAUDE.md && ok || fail "CLAUDE.md points at the workflow skill"
 
 snapshot() { cat .claude/settings.json AGENTS.md CLAUDE.md .githooks/*; }
 before=$(snapshot); "$here/bin/agentic-init" >/dev/null; [ "$before" = "$(snapshot)" ] && ok || fail "not idempotent"

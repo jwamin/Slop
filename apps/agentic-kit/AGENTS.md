@@ -1,7 +1,5 @@
 # agentic-kit – agent instructions
 
-> Created by `agentic-kit`. The workflow rules below are yours to edit. Fill in every TODO.
-
 ## Build, test, run
 - No build step (bash, python3 and markdown only).
 - Test: `timeout 300 tests/test.sh` (plugin validation, Bash guard, `agentic-init`, git hooks). Prints `FAIL:` lines on failure.
@@ -38,16 +36,7 @@ Agents must not edit these. Also add `Edit(...)` and `Write(...)` entries under 
 - `.githooks/` (installed copy; edit `template/githooks/` instead).
 
 ## Roles
-Subagents provided by the `agentic-kit` plugin (invoke as `agentic-kit:<role>`). The main session is the orchestrator.
-
-| Role | Does | Edits files? |
-|---|---|---|
-| architect | Plans, splits work into independent tasks, lists the files each task may touch | No (returns plan text; the orchestrator writes the plan doc) |
-| implementer | Builds one scoped task with tests, in its own worktree | Yes, only its task's files |
-| tester | Builds, runs tests, reports exact results | No |
-| reviewer | Reviews a diff for bugs and rule violations, gives a verdict | No |
-
-Flow: architect plan → user approves → implementers in parallel → tester → reviewer → user merges. A failing tester or reviewer sends the task back to its implementer. The `/agentic-kit:workflow` skill has the step-by-step playbook.
+Subagents come from the `agentic-kit` plugin (`agentic-kit:architect`, `:implementer`, `:tester`, `:reviewer`, `:designer`, `:ux-expert`); the plugin defines each role and the flow between them. Multi-task work follows `/agentic-kit:workflow`, UI work `/agentic-kit:ui`. The main session is the orchestrator.
 
 ## Parallel work
 - Each parallel implementer works in its own git worktree (`../<project>-worktrees/<name>`) on branch `task/<name>`.
