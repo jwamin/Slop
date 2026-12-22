@@ -18,9 +18,84 @@ My AI vibe-coded projects in one repo. Each lives in `apps/<name>/` with its own
 | [te-tool](apps/te-tool) | Electron wrapper for Teenage Engineering web apps |
 | [vrr-discord-plugin](apps/vrr-discord-plugin) | Scheduled Discord reminder for a cat rescue's vet records |
 
-Unmerged work from the original repos is on branches named `<project>/<branch>`.
+## How to use a monorepo
 
-GitHub Actions workflows and git hooks inside `apps/*` are not active from this repo's root.
+A monorepo is one git repository that holds many projects. There is one clone, one history and one set of branches. Each project is just a folder, and you work in it as you would in a normal repo.
+
+### Get it
+
+```sh
+git clone git@github.com:jwamin/slop.git
+cd slop
+```
+
+### Work on one project
+
+Go into the project's folder and follow its own README. You don't need to touch the rest.
+
+```sh
+cd apps/Shirty        # or any project from the table
+```
+
+Quick start by project type (the project's README has the details and requirements):
+
+| Type | Projects | How to start |
+| --- | --- | --- |
+| Xcode (Swift) | Shirty, KaraOkay, getaway, jossy.tools, field-remote, polyvinyl | `open apps/<name>/*.xcodeproj`, then press Run |
+| Electron | dlam, te-tool | `cd apps/<name> && npm install && npm start` |
+| Stream Deck plugin | marathon-voice-comms | `cd apps/marathon-voice-comms && npm install && npm run build` |
+| Rust | horizon-drive | `cd apps/horizon-drive && cargo run` |
+| Python | vrr-discord-plugin | see its README (needs secrets and a schedule) |
+| Other | agentic-kit (Claude Code plugin), n8n-container | see each README |
+
+### Save your changes
+
+Commit as normal from anywhere in the repo. It's handy to start the message with the project name, so the history reads clearly.
+
+```sh
+git add apps/Shirty
+git commit -m "Shirty: fix export"
+git push
+```
+
+### See one project's history
+
+```sh
+git log --oneline -- apps/Shirty     # commits that touched this project
+git log -p -- apps/Shirty/README.md  # history of a single file
+```
+
+### Branches
+
+`main` is the shared line of work for all projects. Unmerged work from the old separate repos is on branches named `<project>/<branch>`:
+
+```sh
+git branch -r                         # list them
+git switch Shirty/integration/styles  # work on one
+```
+
+Keep branches to one project each where you can, so merges stay simple.
+
+### Add a new project
+
+```sh
+mkdir apps/my-new-thing
+# put the code there, with its own README and .gitignore
+git add apps/my-new-thing
+git commit -m "Add my-new-thing"
+```
+
+To bring in an existing repo and keep its history, ask Claude Code to import it into `apps/<name>`. The 13 projects here were imported this way.
+
+### Working with Claude Code
+
+Run `claude` from the repo root, or from inside a project folder to keep it focused on that project. Each project may have its own `AGENTS.md` with build and test notes, and the root `AGENTS.md` covers the repo as a whole.
+
+### Good to know
+
+- The original repos still exist and are unchanged. This repo is now the home for new work, so don't commit to both.
+- Each project keeps its own dependencies (`node_modules`, `target`, build folders). They're ignored by the project's `.gitignore`, so they won't be committed.
+- GitHub Actions workflows and git hooks inside `apps/*` are not active from this repo's root. Move a workflow to `.github/workflows/` at the root to enable it, and add `paths:` filters so it only runs for its own project.
 
 ## Licence
 
