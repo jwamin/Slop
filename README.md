@@ -115,6 +115,15 @@ To bring in an existing repo and keep its history, ask Claude Code to import it 
 
 Run `claude` from the repo root, or from inside a project folder to keep it focused on that project. Each project may have its own `AGENTS.md` with build and test notes, and the root `AGENTS.md` covers the repo as a whole.
 
+### Where the history lives
+
+There is one `.git` folder, at the repo root. The folders under `apps/` have no `.git` of their own.
+
+- **One shared history.** Every project's commits and branches are stored in that single `.git`. Each project's history is kept intact and joined to `main` by an "Import <name>" merge commit, so plain `git log` shows the projects interleaved by date. Use `git log -- apps/<name>` to see one.
+- **Git commands apply to the whole repo.** Running `git status` or `git commit` inside `apps/Shirty/` still works on the one shared repo, and `git log .` limits the output to that folder.
+- **The original repos are separate.** They were archived on GitHub, and any local clone of one has its own `.git` and no link to this repo. Make changes here, not there.
+- **The submodule is the exception.** `apps/cleaned-my-tv/upstream/cleanyourtv` is its own repo. Git keeps its data in `.git/modules/` and records only which commit this repo points at.
+
 ### Good to know
 
 - The original repos still exist and are unchanged. This repo is now the home for new work, so don't commit to both.
