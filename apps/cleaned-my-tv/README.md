@@ -1,10 +1,13 @@
-# Bravia TV setup
+# cleaned-my-tv
 
 How the living-room Sony TV was debloated and given a new launcher with
 [CleanYourTV](https://github.com/Gathin23/cleanyourtv), plus the backups needed to put it back.
 
-**Private on purpose:** `backup/` holds this TV's serial number, Android ID and full settings dump.
-Don't make this repo public or copy `backup/` anywhere public.
+**Personal identifiers are redacted.** This TV's serial number, Android ID, Bluetooth address, LAN IP and
+local paths are replaced with placeholders (`REDACTED_*`, `<tv-ip>`, `~`) throughout, including in `backup/`
+and `recovery/`. The TV's address is never stored in the repo: set it in your shell (`export TV_HOST=<tv-ip>`) or in
+a local `.env` file, which is git-ignored. There are no CI workflows here, so there are no GitHub secrets to
+set; if you add one that talks to a TV, keep the address and any key in GitHub Actions secrets.
 
 ## The TV
 
@@ -13,14 +16,14 @@ Don't make this repo public or copy `backup/` anywhere public.
 | Model | Sony XR-48A90K (reports as `BRAVIA 4K VH21`, device `BRAVIA_VH21`) |
 | OS | Google TV, Android 12 (SDK 31) |
 | Build | `BRAVIA_VH21_M_UC-user 12 STT2.230505.001.S136 682241` (US firmware) |
-| Network | Wi-Fi, IP `TV_IP` (DHCP; check the router if it moves) |
+| Network | Wi-Fi, IP `<tv-ip>` (DHCP; check the router if it moves) |
 | ADB | Network debugging on port 5555 (not Wireless debugging) |
 | Nearest upstream list | `upstream/cleanyourtv/examples/sony-bravia-4k-vh21-us`, same build exactly |
 
 ## What was done (2026-11-23)
 
 1. **Backup** of the untouched TV → `backup/` (package lists, `getprop`, global/secure/system settings,
-   display size, Home resolver, Wi-Fi owner). Before: `shots/00-before.png`.
+   display size, Home resolver, Wi-Fi owner).
 2. **Debloat**: 29 packages disabled with `pm disable-user --user 0`, nothing uninstalled, in six batches
    with a screenshot after each (`lists/batch1.txt` … `batch6.txt`, all together in `lists/applied.txt`):
    - 1: Samba TV ACR, Qterics agent, Sony remote-support / IDD / bug report, Google Feedback
@@ -113,28 +116,30 @@ send each piece with `tools/b64push.py`, `cat` them together in `/data/local/tmp
 - [x] Checked on the real remote, 2026-11-23: with `HomeKeyService` bound, **held volume moves one step
       per press** (no ramp); the gear button opens quick settings. The owner accepted both for now.
 - [x] Volume ramp back, 2026-11-23: `theme/config.json` sets `volume_pauses_filter: true`, pushed with
-      `upstream/cleanyourtv/tools/theme.sh ../../theme` (from the submodule, `TV_HOST=TV_IP`). Owner
+      `upstream/cleanyourtv/tools/theme.sh ../../theme` (from the submodule, `TV_HOST=<tv-ip>`). Owner
       confirmed on the real remote: tap then hold ramps volume; the streaming buttons still go to the Apple TV
       and the gear still works. A volume press pauses the button mapping for 4 s. Undo: `tools/theme.sh --reset`.
       Re-push the theme after reinstalling the launcher if the ramp stops working.
 - Note, `getevent` tip: `timeout 180 getevent -lt` through `tv.py` didn't stop on its own here; end it with
       `tools/tv.py 'pkill getevent'` and the output arrives.
 - [x] Dock, 2026-12-14: Steam Link, VLC, Kodi (see below).
-- [x] **ADB closed**, 2026-12-14: owner switched debugging off; `tools/adb-closed.py TV_IP` reports
+- [x] **ADB closed**, 2026-12-14: owner switched debugging off; `tools/adb-closed.py <tv-ip>` reports
       5555 refused. Not re-checked after a restart, and revoking authorisations was not confirmed.
 - [x] **ADB closed**, 2026-11-23: Network debugging and USB debugging off, authorisations revoked; after a
-      restart from the remote (owner confirmed both still off) `tools/adb-closed.py TV_IP` reports
+      restart from the remote (owner confirmed both still off) `tools/adb-closed.py <tv-ip>` reports
       5555 refused and no Wireless debugging is advertised. To work on the TV again, turn Network debugging
       back on and accept the prompt, and close it again afterwards the same way.
 
 ## Working on it again
 
 ```bash
-git clone --recursive git@github.com:jwamin/bravia-tv-setup.git && cd bravia-tv-setup
+cd apps/cleaned-my-tv
+# the upstream tool is not vendored here (it was a submodule in the original repo); fetch it at the pinned commit
+git clone https://github.com/Gathin23/cleanyourtv upstream/cleanyourtv && git -C upstream/cleanyourtv checkout 30b33f1
 cd upstream/cleanyourtv
 python3 -m venv tools/venv && tools/venv/bin/pip install -r tools/requirements.txt
 git apply ../../launcher/config.patch      # this TV's launcher config
-export TV_HOST=TV_IP               # turn Network debugging back on first, accept the prompt
+export TV_HOST=<tv-ip>               # turn Network debugging back on first, accept the prompt
 tools/venv/bin/python -I tools/tv.py --probe
 ```
 
@@ -144,8 +149,8 @@ The build needs JDK 17 (`brew install openjdk@17`) and Android SDK platform 34 +
 
 | Task | Command (from `upstream/cleanyourtv`) |
 |---|---|
-| Rebuild + reinstall launcher | `TV_HOST=TV_IP HOME_KEY_SERVICE=1 launcher/build-and-install.sh` (keep `HOME_KEY_SERVICE=1` or the remote mapping stops) |
-| Re-check after a firmware update | `TV_HOST=TV_IP tools/venv/bin/python -I tools/check.py ../../lists/applied.txt` (`--fix` re-disables) |
+| Rebuild + reinstall launcher | `TV_HOST=<tv-ip> HOME_KEY_SERVICE=1 launcher/build-and-install.sh` (keep `HOME_KEY_SERVICE=1` or the remote mapping stops) |
+| Re-check after a firmware update | `TV_HOST=<tv-ip> tools/venv/bin/python -I tools/check.py ../../lists/applied.txt` (`--fix` re-disables) |
 | Screenshot | `tools/venv/bin/python -I tools/tv.py --screenshot shots/x.png [KEY ...]` |
 | Re-enable one app | `tools/venv/bin/python -I tools/tv.py 'pm enable com.netflix.ninja'` |
 
@@ -154,7 +159,7 @@ The build needs JDK 17 (`brew install openjdk@17`) and Android SDK platform 34 +
 Everything is reversible. To undo all of it (from `upstream/cleanyourtv`):
 
 ```bash
-TV_HOST=TV_IP tools/restore.sh ../../lists/applied.txt com.google.android.apps.tv.launcherx
+TV_HOST=<tv-ip> tools/restore.sh ../../lists/applied.txt com.google.android.apps.tv.launcherx
 ```
 
 That re-enables every listed package and the stock Google TV Home. `recovery/` holds the per-run records

@@ -2,3 +2,5 @@
 adbkey*
 *.pem
 .DS_Store
+upstream/
+.env
