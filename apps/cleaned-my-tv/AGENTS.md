@@ -8,7 +8,7 @@ TV's details, the history, the gotchas found on this set and the open to-do list
 
 | Path | What |
 |---|---|
-| `upstream/cleanyourtv/` | Git submodule of the public repo, pinned to the commit used. Its `AGENTS.md` and `PROMPT.md` are the rules for working on the TV: follow them. Use its `tools/` and `launcher/`; don't write replacements. |
+| `upstream/cleanyourtv/` | Not committed (git-ignored). Clone the public repo here and check out the commit pinned in the README (`30b33f1`). Its `AGENTS.md` and `PROMPT.md` are the rules for working on the TV: follow them. Use its `tools/` and `launcher/`; don't write replacements. |
 | `theme/config.json` | Launcher theme overlay for this TV (`volume_pauses_filter`). Push with the submodule's `tools/theme.sh ../../theme`; no rebuild. |
 | `launcher/config.patch` | This TV's changes to `launcher/app/src/main/res/values/config.xml`. `git apply` it inside the submodule before building; `launcher/config.xml` is the full file for reference. |
 | `lists/` | `batch1-6.txt` as applied, `applied.txt` (all of them, a valid `disable.sh`/`restore.sh`/`check.py` list), `disabled-*.txt` snapshots of `pm list packages -d`. |
@@ -18,8 +18,9 @@ TV's details, the history, the gotchas found on this set and the open to-do list
 
 ## Rules
 
-- **Private data.** `backup/` holds the serial number, Android ID and settings. Keep this repo private, never
-  paste `backup/` contents into issues, PRs or anything public, and never commit an ADB key.
+- **Redacted data.** Identifiers in `backup/` and `recovery/` are replaced with `REDACTED_*` / `<tv-ip>` placeholders.
+  Keep it that way: never commit a real serial, Android ID, MAC/Bluetooth address, IP, Wi-Fi name, local path
+  or ADB key. Redact before committing any new snapshot.
 - **Upstream safety rules apply**: disable, never uninstall; small batches with a screenshot between; Home
   guard; ask before anything the household uses. See `upstream/cleanyourtv/AGENTS.md`.
 - **Don't change the submodule's tracked files in a commit.** Apply `launcher/config.patch` locally to build,
@@ -30,6 +31,6 @@ TV's details, the history, the gotchas found on this set and the open to-do list
   and the README's history and to-do list, in the same commit. Use dates, not "today".
 - **Updating upstream**: `git -C upstream/cleanyourtv pull` then check `launcher/config.patch` still applies
   and the `examples/sony-bravia-4k-vh21-us` header for new findings, then commit the submodule bump.
-- The TV is at `TV_IP` on port 5555 when Network debugging is on (`TV_HOST=TV_IP`). If it
+- The TV's address comes from the `TV_HOST` environment variable (shell or a git-ignored `.env`), never from a file in the repo. It listens on port 5555 when Network debugging is on. If it
   doesn't answer, the person has to switch Network debugging on and accept the prompt on the TV.
 - At the end of a session, close ADB as upstream `PROMPT.md` describes and record that in the README.
