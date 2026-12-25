@@ -279,7 +279,8 @@ For T4b:
 For T7:
 - Input: call `PlatformInput.makeInputSource()` once; `poll` every frame on every screen; capture the pointer on entering `.playing`, release on leaving, and again on each resume. One Escape sets both `pause` and `menu = [.back]`: choose fields by the screen shown before the frame and drop `menu` while playing. Send `focusLost`; send `pointerLockLost` only for locked to unavailable.
 - Audio: deliver match-end events before pausing and delay the pause about 1.5 s; old tails can carry into a new match; `init` takes about 1 s in Debug.
-- UI: ignore select for about 0.5 s on the end screen and clear held input.
+- UI: ignore select for about 0.5 s on the end screen and clear held input. `GameOverlayView` takes `selection: $selection` (a binding) and resets it itself; keep the overlay mounted in every state, including `.playing`; do not handle menu commands in the same pass that opened the screen; never call `reset()`.
+- Assets: after the collider changes, confirm enemies reach the player on the real island with the merged sim.
 - Renderer: a GPU error is permanent (stop drawing when backgrounded, or recreate); check facade glass from inside the atrium; live resize may stutter; guard uses with `#if !targetEnvironment(simulator)`.
 - Sim: apply only un-stepped look at render rate; Debug builds may hitch from pathfinding.
 - Not yet shown: weapon clipping into walls, spawn/dying animation, muzzle flash.
