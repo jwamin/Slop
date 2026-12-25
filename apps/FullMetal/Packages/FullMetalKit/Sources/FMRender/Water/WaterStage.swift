@@ -20,7 +20,7 @@
     func encode(_ context: FrameContext, into commandBuffer: any MTL4CommandBuffer) throws {
       let encoder = try commandBuffer.makeSceneEncoder(
         context.targets.makePassDescriptor(clear: false), label: "water")
-      defer { encoder.endEncoding() }
+      defer { encoder.endScenePass(context) }
       context.bindSceneBuffers()
       encoder.setArgumentTable(context.arguments, stages: [.vertex, .fragment])
       encoder.setRenderPipelineState(surface)

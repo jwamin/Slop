@@ -1,6 +1,7 @@
 #if !targetEnvironment(simulator)
   import FMCore
   import FMShaderTypes
+  import Foundation
   import Metal
   import QuartzCore
   import simd
@@ -33,9 +34,10 @@
     let device: any MTLDevice
     private let world: WorldData
     private let queue: any MTL4CommandQueue
-    private let commandBuffer: any MTL4CommandBuffer
+    private var commandBuffer: any MTL4CommandBuffer
     private let arguments: any MTL4ArgumentTable
     private let completion: any MTLSharedEvent
+    private let fence: any MTLFence
     private let status = GPUStatus()
     private let residency: Residency
     private let scene: SceneBuffers
@@ -54,8 +56,8 @@
 
     /// Passes drawn after the opaque scene and sky, in order. Water goes before glass.
     var stages: [any RenderStage]
-    /// Replaced by the MetalFX upscaler. Set before the first frame.
-    var resolver: any FrameResolver = NativeResolver()
+    /// Upscales with MetalFX, or draws natively. Replace only before the first frame.
+    var resolver: any FrameResolver
 
     /// Compiles the pipelines and uploads the level.
     ///
@@ -70,11 +72,13 @@
       guard
         let queue = device.makeMTL4CommandQueue(),
         let commandBuffer = device.makeCommandBuffer(),
-        let completion = device.makeSharedEvent()
+        let completion = device.makeSharedEvent(),
+        let fence = device.makeFence()
       else { throw RendererError.creationFailed("command queue") }
       self.queue = queue
       self.commandBuffer = commandBuffer
       self.completion = completion
+      self.fence = fence
 
       let tableDescriptor = MTL4ArgumentTableDescriptor()
       tableDescriptor.maxBufferBindCount = FMBufferIndexPass + 1
@@ -92,6 +96,15 @@
         try GlassStage(device: device, pipelines: pipelines),
       ]
       toneMap = try ToneMapPass(pipelines: pipelines, outputFormat: Self.outputPixelFormat)
+      var modeOverride: UpscalingMode?
+      #if DEBUG
+        modeOverride = Upscaling.modeOverride(
+          arguments: ProcessInfo.processInfo.arguments,
+          environment: ProcessInfo.processInfo.environment)
+      #endif
+      resolver = TemporalResolver(
+        device: device, compiler: pipelines.compiler, capabilities: capabilities,
+        modeOverride: modeOverride)
 
       for index in 0..<Self.framesInFlight {
         guard let allocator = device.makeCommandAllocator() else {
@@ -185,8 +198,14 @@
 
     private func resizeIfNeeded(output: SIMD2<Int>, settings: RenderSettings) throws {
       let size = resolver.renderSize(for: output, settings: settings)
-      guard targets?.size != size || outputSize != output else { return }
+      guard targets?.size != size || outputSize != output || resolver.needsResize else { return }
       try waitUntilIdle()
+      // GPU validation keeps a pointer in a used command buffer to the heap of the scaler
+      // that is about to be released, and crashes on reuse.
+      guard let fresh = device.makeCommandBuffer() else {
+        throw RendererError.creationFailed("command buffer")
+      }
+      commandBuffer = fresh
       targets?.all.forEach(residency.remove)
       targets = nil
       let new = try FrameTargets(device: device, size: size, residency: residency)
@@ -231,7 +250,7 @@
       let context = FrameContext(
         uniforms: uniforms, frameAddress: slot.uniforms.gpuAddress, targets: targets,
         scene: scene, dynamicInstances: slot.instances, dynamicItems: items,
-        resetHistory: step.isReset || needsHistoryReset, arguments: arguments)
+        resetHistory: step.isReset || needsHistoryReset, fence: fence, arguments: arguments)
 
       slot.allocator.reset()
       commandBuffer.beginCommandBuffer(allocator: slot.allocator)

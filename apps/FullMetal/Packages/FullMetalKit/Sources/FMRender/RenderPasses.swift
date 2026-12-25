@@ -21,6 +21,14 @@
     }
   }
 
+  extension MTL4RenderCommandEncoder {
+    /// Ends a pass that wrote scene targets, so that fence waiters see what it wrote.
+    func endScenePass(_ context: FrameContext) {
+      updateFence(context.fence, afterEncoderStages: .fragment)
+      endEncoding()
+    }
+  }
+
   extension FrameTargets {
     /// A pass into the scene targets, either clearing them or keeping their contents.
     func makePassDescriptor(clear: Bool) -> MTL4RenderPassDescriptor {

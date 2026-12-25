@@ -46,10 +46,12 @@ enum BeachScene {
   }
 
   static func makeFrame(
-    time: Double, pitch: Float = -0.45, yaw: Float = 0, position: SIMD3<Float> = eye
+    time: Double, pitch: Float = -0.45, yaw: Float = 0, position: SIMD3<Float> = eye,
+    settings: RenderSettings = RenderSettings(upscaling: .native)
   ) -> RenderFrame {
     RenderFrame(
       snapshot: WorldSnapshot(epoch: 1),
-      camera: CameraPose(position: position, yaw: yaw, pitch: pitch), time: time)
+      camera: CameraPose(position: position, yaw: yaw, pitch: pitch), time: time,
+      settings: settings)
   }
 }

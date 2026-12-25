@@ -23,7 +23,9 @@
     func encode(_ context: FrameContext, into commandBuffer: any MTL4CommandBuffer) throws {
       let encoder = try commandBuffer.makeSceneEncoder(
         context.targets.makePassDescriptor(clear: true), label: "geometry")
-      defer { encoder.endEncoding() }
+      defer { encoder.endScenePass(context) }
+      // The last frame's upscaler may still be reading the targets this pass clears.
+      encoder.waitForFence(context.fence, beforeEncoderStages: .fragment)
       context.bindSceneBuffers()
       encoder.setArgumentTable(context.arguments, stages: [.vertex, .fragment])
       encoder.setFrontFacing(.counterClockwise)

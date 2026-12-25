@@ -22,6 +22,8 @@
       descriptor.colorAttachments[0].storeAction = .store
       let encoder = try commandBuffer.makeSceneEncoder(descriptor, label: "tone map")
       defer { encoder.endEncoding() }
+      // `source` may be the upscaler's output.
+      encoder.waitForFence(context.fence, beforeEncoderStages: .fragment)
       context.arguments.setAddress(context.frameAddress, index: FMBufferIndexFrame)
       context.arguments.setTexture(source.gpuResourceID, index: FMTextureIndexColor)
       encoder.setArgumentTable(context.arguments, stages: [.vertex, .fragment])
