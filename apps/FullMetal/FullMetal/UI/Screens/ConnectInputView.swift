@@ -4,28 +4,35 @@ import SwiftUI
 struct ConnectInputView: View {
   let devices: InputDevices
 
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     ZStack {
       IslandBackdrop()
-      MenuScaffold { isCompact in
-        content(isCompact: isCompact)
-      } short: { isCompact in
-        content(isCompact: isCompact)
+      MenuScaffold {
+        content
+      } short: {
+        content
       }
     }
   }
 
-  private func content(isCompact: Bool) -> some View {
-    VStack(spacing: isCompact ? Space.x2 : Space.x4) {
+  private var content: some View {
+    VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
       HeaderBlock(
-        title: "Connect to play", fill: Palette.sunny, role: isCompact ? .heading : .title)
+        title: "Connect your controls", fill: Palette.sunny,
+        role: scaled.isCompact ? .heading : .title)
       DevicePanel(devices: devices)
-      Text("Touch can't aim or move.")
-        .textRole(.body)
-        .foregroundStyle(Palette.navy.color)
-        .padding(.horizontal, Space.x2)
-        .padding(.vertical, Space.x1)
-        .block(Palette.cream, radius: Radius.small)
+      HintBlock(text: help)
+        .frame(maxWidth: scaled(Size.menuWidth + Size.deviceCardWidth))
     }
+  }
+
+  private var help: LocalizedStringKey {
+    #if os(macOS)
+      "Pair in System Settings > Bluetooth, or plug in. We'll carry on when it's connected."
+    #else
+      "Pair in Settings > Bluetooth, or plug in. We'll carry on when it's connected. Touch can't aim or move."
+    #endif
   }
 }

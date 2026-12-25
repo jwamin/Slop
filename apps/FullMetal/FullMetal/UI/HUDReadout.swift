@@ -9,6 +9,8 @@ struct HUDReadout: Equatable {
   let ammo: String
   let magazine: String
   let reloadProgress: Double?
+  /// Nothing left to fire and not yet reloading.
+  let isEmpty: Bool
   let wave: String
   let enemies: String
   let showsHit: Bool
@@ -25,6 +27,7 @@ struct HUDReadout: Equatable {
     ammo = String(max(state.ammo, 0))
     magazine = String(max(state.magazineSize, 0))
     reloadProgress = state.reloadProgress.map { Double(min(max($0, 0), 1)) }
+    isEmpty = state.magazineSize > 0 && state.ammo <= 0 && state.reloadProgress == nil
     wave = String(localized: "Wave \(state.wave) of \(state.waveCount)")
     enemies = String(localized: "\(max(state.enemiesRemaining, 0)) left")
     showsHit = state.secondsSinceHit < Motion.hitMarker

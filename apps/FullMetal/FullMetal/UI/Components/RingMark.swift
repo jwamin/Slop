@@ -7,7 +7,7 @@ struct RingMark: View {
   var ring = Palette.sunny
   var dot = Palette.tomato
   var edge = Palette.navy
-  /// Drops the outline and shadow and widens the gaps, for icons of 32 pixels and under.
+  /// Drops the outline and widens the gaps, for icons of 32 pixels and under.
   var isSimplified = false
 
   var body: some View {
@@ -20,17 +20,15 @@ struct RingMark: View {
       let edgeWidth = isSimplified ? 0 : side * 0.035
       let gap = Angle.degrees(isSimplified ? 14 : 9)
 
-      for quarter in 0..<4 {
+      let quarters = (0..<4).map { quarter in
         let start = Angle.degrees(Double(quarter) * 90 - 90) + gap
         var arc = Path()
         arc.addArc(
           center: center, radius: radius, startAngle: start,
           endAngle: start + .degrees(90) - gap * 2, clockwise: false)
-        let body = arc.strokedPath(StrokeStyle(lineWidth: width))
-        let shadow = body.offsetBy(dx: side * 0.025, dy: side * 0.035)
-        if !isSimplified {
-          context.fill(shadow, with: .color(edge.color))
-        }
+        return arc.strokedPath(StrokeStyle(lineWidth: width))
+      }
+      for body in quarters {
         context.fill(body, with: .color(ring.color))
         if !isSimplified {
           context.stroke(body, with: .color(edge.color), lineWidth: edgeWidth)

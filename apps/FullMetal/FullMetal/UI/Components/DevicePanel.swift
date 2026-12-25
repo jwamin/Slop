@@ -9,6 +9,8 @@ struct DevicePanel: View {
   let devices: InputDevices
   var isCompact = false
 
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     if isCompact {
       compactList
@@ -21,14 +23,14 @@ struct DevicePanel: View {
   }
 
   private var compactList: some View {
-    VStack(alignment: .leading, spacing: Space.half) {
+    VStack(alignment: .leading, spacing: scaled(Space.half)) {
       row(.gamepad)
-      Text("OR, both of").textRole(.label)
+      Text("or both:").textRole(.label)
       row(.keyboard)
       row(.mouse)
     }
     .foregroundStyle(Palette.navy.color)
-    .padding(Space.x2)
+    .padding(scaled(Space.x2))
     .block(Palette.cream)
   }
 
@@ -39,6 +41,7 @@ struct DevicePanel: View {
       systemImage: isMissing ? "xmark.circle.fill" : "checkmark.circle.fill"
     )
     .textRole(.label)
+    .fixedSize(horizontal: false, vertical: true)
   }
 
   @ViewBuilder private var choices: some View {
@@ -46,8 +49,8 @@ struct DevicePanel: View {
     Text("OR")
       .textRole(.label)
       .foregroundStyle(Palette.navy.color)
-      .padding(.horizontal, Space.x1)
-      .padding(.vertical, Space.half)
+      .padding(.horizontal, scaled(Space.x1))
+      .padding(.vertical, scaled(Space.half))
       .block(Palette.sunny, radius: Radius.small)
     DeviceCard(kinds: [.keyboard, .mouse], missing: devices.missing)
   }
@@ -57,14 +60,22 @@ private struct DeviceCard: View {
   let kinds: [InputDeviceKind]
   let missing: [InputDeviceKind]
 
+  @ScaledMetric(relativeTo: .body) private var width = Size.deviceCardWidth
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
-    VStack(alignment: .leading, spacing: Space.x1) {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: scaled(Space.half)))
+      : AnyLayout(HStackLayout(spacing: scaled(Space.x1)))
+    VStack(alignment: .leading, spacing: scaled(Space.x1)) {
       ForEach(kinds, id: \.self) { kind in
         let isMissing = missing.contains(kind)
-        HStack(spacing: Space.x1) {
+        layout {
           Image(systemName: kind.symbol)
             .textRole(.heading)
-            .frame(width: Space.x6)
+            .frame(minWidth: scaled(Space.x6))
             .accessibilityHidden(true)
           VStack(alignment: .leading) {
             Text(kind.name).textRole(.body)
@@ -74,15 +85,16 @@ private struct DeviceCard: View {
             )
             .textRole(.label)
           }
-          Spacer(minLength: 0)
+          .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
       }
     }
     .foregroundStyle(Palette.navy.color)
-    .padding(Space.x2)
-    .frame(width: Size.deviceCardWidth)
-    .frame(minHeight: Size.mark + Space.x3)
+    .padding(scaled(Space.x2))
+    .frame(idealWidth: scaled(width), maxWidth: scaled(width))
+    .frame(minHeight: scaled(Size.mark + Space.x3))
     .block(isComplete ? Palette.mint : Palette.cream)
   }
 

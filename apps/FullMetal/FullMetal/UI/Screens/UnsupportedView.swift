@@ -1,30 +1,35 @@
 import SwiftUI
 
 struct UnsupportedView: View {
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     ZStack {
       IslandBackdrop()
-      MenuScaffold { isCompact in
-        content(isCompact: isCompact)
-      } short: { isCompact in
-        content(isCompact: isCompact)
+      MenuScaffold {
+        content
+      } short: {
+        content
       }
     }
   }
 
-  private func content(isCompact: Bool) -> some View {
-    VStack(spacing: isCompact ? Space.x2 : Space.x4) {
-      RingMark().frame(width: Size.mark, height: Size.mark)
+  private var content: some View {
+    VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
+      RingMark().frame(width: scaled(Size.mark), height: scaled(Size.mark))
       HeaderBlock(
         title: "Can't run here", fill: Palette.tomato, symbol: "exclamationmark.triangle.fill",
-        role: isCompact ? .heading : .title)
-      Text("FullMetal needs Metal 4 graphics, which this device or simulator doesn't provide.")
-        .textRole(.body)
-        .multilineTextAlignment(.center)
-        .foregroundStyle(Palette.navy.color)
-        .padding(Space.x2)
-        .block(Palette.cream)
-        .frame(maxWidth: Size.menuWidth)
+        role: scaled.isCompact ? .heading : .title)
+      HintBlock(text: reason)
+        .frame(maxWidth: scaled(Size.menuWidth))
     }
+  }
+
+  private var reason: LocalizedStringKey {
+    #if targetEnvironment(simulator)
+      "FullMetal can't run in the Simulator. Try it on a real device."
+    #else
+      "FullMetal needs newer graphics than this device has."
+    #endif
   }
 }

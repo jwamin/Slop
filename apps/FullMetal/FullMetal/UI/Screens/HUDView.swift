@@ -5,6 +5,8 @@ import SwiftUI
 struct HUDView: View {
   let state: HUDState
 
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     let readout = HUDReadout(state)
     ZStack {
@@ -22,37 +24,45 @@ struct HUDView: View {
           ammoBlock(readout)
         }
       }
-      .padding(Space.x3)
+      .padding(scaled(scaled.isCompact ? Space.x2 : Space.x3))
     }
     .foregroundStyle(Palette.navy.color)
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .allowsHitTesting(false)
   }
 
+  private var valueRole: TextRole {
+    scaled.isCompact ? .heading : .title
+  }
+
+  private var blockPadding: CGFloat {
+    scaled(scaled.isCompact ? Space.x1 : Space.x2)
+  }
+
   private func waveBlock(_ readout: HUDReadout) -> some View {
-    HStack(spacing: Space.x2) {
+    HStack(spacing: scaled(Space.x2)) {
       Text(readout.wave)
       Label(readout.enemies, systemImage: "target")
     }
-    .textRole(.label)
-    .padding(.horizontal, Space.x2)
-    .padding(.vertical, Space.x1)
+    .textRole(.body)
+    .padding(.horizontal, scaled(Space.x2))
+    .padding(.vertical, scaled(scaled.isCompact ? Space.half : Space.x1))
     .block(Palette.cream, radius: Radius.small)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(readout.wave), enemies \(readout.enemies)")
   }
 
   private func healthBlock(_ readout: HUDReadout) -> some View {
-    VStack(alignment: .leading, spacing: Space.half) {
+    VStack(alignment: .leading, spacing: scaled(Space.half)) {
       Label(
         readout.isHealthLow ? "LOW HEALTH" : "HEALTH",
         systemImage: readout.isHealthLow ? "exclamationmark.triangle.fill" : "heart.fill"
       )
       .textRole(.label)
-      Text(readout.health).textRole(.title).monospacedDigit()
-      Meter(value: readout.healthFraction, fill: Palette.electric)
+      Text(readout.health).textRole(valueRole).monospacedDigit()
+      Meter(value: readout.healthFraction)
     }
-    .padding(Space.x2)
+    .padding(blockPadding)
     .block(readout.isHealthLow ? Palette.tomato : Palette.cream)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(readout.isHealthLow ? "Health low" : "Health")
@@ -60,22 +70,33 @@ struct HUDView: View {
   }
 
   private func ammoBlock(_ readout: HUDReadout) -> some View {
-    VStack(alignment: .trailing, spacing: Space.half) {
-      Text(readout.reloadProgress == nil ? "AMMO" : "RELOADING").textRole(.label)
-      HStack(alignment: .firstTextBaseline, spacing: Space.half) {
-        Text(readout.ammo).textRole(.title)
-        Text("/ \(readout.magazine)").textRole(.heading)
+    VStack(alignment: .trailing, spacing: scaled(Space.half)) {
+      Group {
+        if readout.isEmpty {
+          Label("RELOAD", systemImage: "exclamationmark.triangle.fill")
+        } else {
+          Text(readout.reloadProgress == nil ? "AMMO" : "RELOADING")
+        }
+      }
+      .textRole(.label)
+      HStack(alignment: .firstTextBaseline, spacing: scaled(Space.half)) {
+        Text(readout.ammo).textRole(valueRole)
+        Text("/ \(readout.magazine)").textRole(scaled.isCompact ? .body : .heading)
       }
       .monospacedDigit()
       Meter(
         value: readout.reloadProgress
-          ?? Double(max(state.ammo, 0)) / Double(max(state.magazineSize, 1)),
-        fill: Palette.tangerine)
+          ?? Double(max(state.ammo, 0)) / Double(max(state.magazineSize, 1)))
     }
-    .padding(Space.x2)
-    .block(readout.reloadProgress == nil ? Palette.cream : Palette.sunny)
+    .padding(blockPadding)
+    .block(
+      readout.isEmpty
+        ? Palette.tomato : readout.reloadProgress == nil ? Palette.cream : Palette.sunny
+    )
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(readout.reloadProgress == nil ? "Ammo" : "Reloading")
+    .accessibilityLabel(
+      readout.isEmpty ? "Empty, reload" : readout.reloadProgress == nil ? "Ammo" : "Reloading"
+    )
     .accessibilityValue("\(readout.ammo) of \(readout.magazine)")
   }
 }
@@ -83,19 +104,22 @@ struct HUDView: View {
 /// A chunky bar.
 private struct Meter: View {
   let value: Double
-  let fill: Swatch
+
+  @Environment(\.interfaceScale) private var scaled
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: Radius.small)
+    let shape = RoundedRectangle(cornerRadius: scaled(Radius.small))
+    let width = scaled(scaled.isCompact ? Size.meterWidthCompact : Size.meterWidth)
+    let height = scaled(scaled.isCompact ? Space.x1 + Space.half : Size.meterHeight)
     ZStack(alignment: .leading) {
       shape.fill(Palette.cream.color)
       Rectangle()
-        .fill(fill.color)
-        .frame(width: Size.meterWidth * min(max(value, 0), 1))
+        .fill(Palette.electric.color)
+        .frame(width: width * min(max(value, 0), 1))
     }
-    .frame(width: Size.meterWidth, height: Size.meterHeight)
+    .frame(width: width, height: height)
     .clipShape(shape)
-    .overlay { shape.strokeBorder(Palette.navy.color, lineWidth: Stroke.outline) }
+    .overlay { shape.strokeBorder(Palette.navy.color, lineWidth: scaled(Stroke.outline)) }
     .accessibilityHidden(true)
   }
 }

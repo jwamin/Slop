@@ -6,35 +6,43 @@ struct TitleView: View {
   let selection: MenuSelection
   let perform: (MenuAction) -> Void
 
+  @Environment(\.interfaceScale) private var scaled
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   var body: some View {
     ZStack {
       IslandBackdrop()
-      MenuScaffold { isCompact in
-        VStack(spacing: isCompact ? Space.x2 : Space.x4) {
-          RingMark().frame(width: Size.mark, height: Size.mark)
-          header(isCompact: isCompact)
+      MenuScaffold(focus: selection.selected(on: .title, devices: devices)) {
+        VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
+          if !(typeSize.isAccessibilitySize && scaled.isCompact) {
+            RingMark().frame(width: scaled(Size.mark), height: scaled(Size.mark))
+          }
+          header
           menu
+          ControlsCard(scheme: devices.activeScheme)
         }
-      } short: { isCompact in
-        HStack(spacing: Space.x6) {
-          header(isCompact: isCompact)
+      } short: {
+        HStack(spacing: scaled(Space.x4)) {
+          VStack(spacing: scaled(Space.x2)) {
+            header
+            ControlsCard(scheme: devices.activeScheme)
+          }
           menu
         }
       }
     }
   }
 
-  private func header(isCompact: Bool) -> some View {
-    HeaderBlock(title: "FULLMETAL", fill: Palette.cream, role: isCompact ? .title : .hero)
+  private var header: some View {
+    HeaderBlock(
+      title: "FULLMETAL", fill: Palette.cream, role: scaled.isCompact ? .title : .hero,
+      maximumLines: 1)
   }
 
   private var menu: some View {
-    VStack(spacing: Space.x2) {
+    VStack(spacing: scaled(Space.x2)) {
       MenuList(screen: .title, devices: devices, selection: selection, perform: perform)
-      SelectHint(scheme: devices.activeScheme)
-        .padding(.horizontal, Space.x2)
-        .padding(.vertical, Space.half)
-        .block(Palette.cream, radius: Radius.small)
+      HintBlock(text: devices.activeScheme.selectHint)
     }
   }
 }

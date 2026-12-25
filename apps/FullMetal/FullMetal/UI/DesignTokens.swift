@@ -42,6 +42,31 @@ nonisolated struct Swatch: Equatable {
   }
 }
 
+/// One scale for the whole interface, from the window's size. Apply it to every length:
+/// `scaled(Space.x2)`.
+nonisolated struct InterfaceScale: Equatable {
+  var factor: CGFloat = 1
+  /// Short windows use the compact layout.
+  var isCompact = false
+
+  init() {}
+
+  /// Height sets the scale; width limits it, so tall narrow windows do not overflow.
+  init(window: CGSize) {
+    let fit = min(window.height / Size.referenceHeight, window.width / Size.referenceWidth)
+    factor = min(max(fit, 1), Size.maximumScale)
+    isCompact = window.height < Size.compactHeight
+  }
+
+  func callAsFunction(_ length: CGFloat) -> CGFloat {
+    length * factor
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var interfaceScale = InterfaceScale()
+}
+
 /// Spacing: an 8 point unit and its multiples.
 nonisolated enum Space {
   static let half: CGFloat = 4
@@ -59,6 +84,8 @@ nonisolated enum Radius {
 
 nonisolated enum Stroke {
   static let outline: CGFloat = 3
+  /// Marks the selection at accessibility text sizes, where the arrows are dropped.
+  static let heavy: CGFloat = 6
   /// Offset of the hard (unblurred) drop shadow.
   static let shadow: CGFloat = 6
 }
@@ -69,18 +96,22 @@ nonisolated enum Size {
   static let menuWidth: CGFloat = 320
   static let deviceCardWidth: CGFloat = 240
   static let meterWidth: CGFloat = 128
+  static let meterWidthCompact: CGFloat = 96
   static let meterHeight: CGFloat = 16
   static let crosshair: CGFloat = 32
   static let damageRadius: CGFloat = 96
   static let mark: CGFloat = 96
   /// Containers shorter than this use the compact layout.
   static let compactHeight: CGFloat = 500
+  /// The window that the sizes are drawn for. Larger windows scale the interface up.
+  static let referenceHeight: CGFloat = 800
+  static let referenceWidth: CGFloat = 600
+  static let maximumScale: CGFloat = 2
 }
 
 nonisolated enum Opacity {
   /// Over the frozen game while paused or ended.
   static let scrim = 0.6
-  static let disabled = 0.7
 }
 
 /// The five text sizes. All rounded and heavy except `body`.
@@ -90,6 +121,16 @@ enum TextRole: CaseIterable {
   case heading
   case body
   case label
+
+  /// The next size down, for headings that do not fit.
+  var smaller: TextRole {
+    switch self {
+    case .hero: .title
+    case .title: .heading
+    case .heading, .body: .body
+    case .label: .label
+    }
+  }
 
   var size: CGFloat {
     switch self {

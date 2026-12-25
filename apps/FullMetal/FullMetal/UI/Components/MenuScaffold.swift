@@ -1,46 +1,96 @@
+import FMCore
 import SwiftUI
 
 /// Centres a menu, choosing a layout that fits the window and scrolling as a last resort.
 struct MenuScaffold<Tall: View, Short: View>: View {
-  /// The stacked layout; the argument is whether the window is short.
-  @ViewBuilder let tall: (Bool) -> Tall
-  /// The side-by-side layout for short windows.
-  @ViewBuilder let short: (Bool) -> Short
+  /// The selected button, kept in view when scrolling.
+  var focus: MenuAction?
+  /// The stacked layout.
+  @ViewBuilder let tall: () -> Tall
+  /// The side-by-side layout for short windows. Not used at accessibility text sizes.
+  @ViewBuilder let short: () -> Short
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.interfaceScale) private var scaled
 
   var body: some View {
     GeometryReader { proxy in
-      let isCompact = proxy.size.height < Size.compactHeight
-      ViewThatFits(in: .vertical) {
-        tall(isCompact).padding(Space.x3)
-        short(isCompact).padding(Space.x3)
-        ScrollView {
-          tall(isCompact).padding(Space.x3).frame(maxWidth: .infinity)
+      Group {
+        if typeSize.isAccessibilitySize {
+          ViewThatFits(in: .vertical) {
+            padded(tall())
+            scrolling
+          }
+        } else {
+          ViewThatFits(in: .vertical) {
+            padded(tall())
+            padded(short())
+            scrolling
+          }
         }
       }
       .frame(width: proxy.size.width, height: proxy.size.height)
     }
   }
+
+  private func padded(_ content: some View) -> some View {
+    content.padding(scaled(Space.x3))
+  }
+
+  private var scrolling: some View {
+    ScrollViewReader { reader in
+      ScrollView {
+        padded(tall()).frame(maxWidth: .infinity)
+      }
+      .onAppear {
+        if let focus { reader.scrollTo(focus) }
+      }
+      .onChange(of: focus) { _, new in
+        if let new { reader.scrollTo(new) }
+      }
+    }
+  }
 }
 
-/// A screen heading on its own colour block.
+/// A screen heading on its own colour block. It steps down a size, then wraps, to fit.
 struct HeaderBlock: View {
   let title: LocalizedStringKey
   let fill: Swatch
-  var text = Palette.navy
   var symbol: String?
   var role = TextRole.title
+  /// One for a single word, which must shrink rather than break.
+  var maximumLines = 2
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.interfaceScale) private var scaled
 
   var body: some View {
-    HStack(spacing: Space.x2) {
-      if let symbol {
+    ViewThatFits(in: .horizontal) {
+      label(role, lines: 1)
+      label(role.smaller, lines: 1)
+      label(role.smaller, lines: maximumLines)
+    }
+  }
+
+  private func label(_ role: TextRole, lines: Int) -> some View {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: scaled(Space.x1)))
+      : AnyLayout(HStackLayout(spacing: scaled(Space.x2)))
+    return layout {
+      // Short windows have no room for a symbol stacked over large text.
+      if let symbol, !(typeSize.isAccessibilitySize && scaled.isCompact) {
         Image(systemName: symbol).accessibilityHidden(true)
       }
-      Text(title).lineLimit(1).minimumScaleFactor(0.5)
+      Text(title)
+        .lineLimit(lines)
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.5)
     }
     .textRole(role)
-    .foregroundStyle(text.color)
-    .padding(.horizontal, Space.x3)
-    .padding(.vertical, Space.x1)
+    .foregroundStyle(Palette.navy.color)
+    .padding(.horizontal, scaled(Space.x3))
+    .padding(.vertical, scaled(Space.x1))
     .block(fill)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)

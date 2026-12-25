@@ -8,25 +8,45 @@ struct MenuList: View {
   let selection: MenuSelection
   let perform: (MenuAction) -> Void
 
+  @ScaledMetric(relativeTo: .title2) private var width = Size.menuWidth
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     let selected = selection.selected(on: screen, devices: devices)
-    VStack(spacing: Space.x2) {
+    VStack(spacing: scaled(Space.x2)) {
       ForEach(MenuItem.items(for: screen, devices: devices)) { item in
         MenuButton(item: item, isSelected: item.action == selected, perform: perform)
       }
     }
-    .frame(maxWidth: Size.menuWidth)
-    .padding(.horizontal, Space.x1)
+    .frame(maxWidth: scaled(width))
+    .padding(.horizontal, scaled(Space.x1))
   }
 }
 
-/// How to work the menu with the current device.
-struct SelectHint: View {
-  let scheme: ControlScheme
+/// A line of help under a menu, on its own block.
+struct HintBlock: View {
+  let text: LocalizedStringKey
+
+  @Environment(\.interfaceScale) private var scaled
 
   var body: some View {
-    Text(scheme == .gamepad ? "Press A to select" : "Press Return to select")
+    Text(text)
       .textRole(.label)
+      .multilineTextAlignment(.center)
+      .fixedSize(horizontal: false, vertical: true)
       .foregroundStyle(Palette.navy.color)
+      .padding(.horizontal, scaled(Space.x2))
+      .padding(.vertical, scaled(Space.half))
+      .block(Palette.cream, radius: Radius.small)
+  }
+}
+
+extension ControlScheme {
+  /// How to work a menu. Names no vendor's button letters.
+  var selectHint: LocalizedStringKey {
+    switch self {
+    case .gamepad: "Press the bottom button to select"
+    case .keyboardMouse: "Press Return to select"
+    }
   }
 }

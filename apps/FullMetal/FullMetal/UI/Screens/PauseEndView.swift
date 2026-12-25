@@ -9,20 +9,29 @@ struct PauseEndView: View {
   let selection: MenuSelection
   let perform: (MenuAction) -> Void
 
+  @Environment(\.interfaceScale) private var scaled
+
   var body: some View {
     ZStack {
       Palette.navy.color.opacity(Opacity.scrim).ignoresSafeArea()
-      MenuScaffold { isCompact in
-        VStack(spacing: isCompact ? Space.x2 : Space.x4) {
-          header(isCompact: isCompact)
-          if !devices.isPlayable { DevicePanel(devices: devices, isCompact: isCompact) }
+      MenuScaffold(focus: selection.selected(on: screen, devices: devices)) {
+        VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
+          header
+          if !devices.isPlayable { panel }
           menu
+          if devices.isPlayable && screen == .paused {
+            ControlsCard(scheme: devices.activeScheme)
+          }
         }
-      } short: { isCompact in
-        HStack(spacing: Space.x4) {
-          VStack(spacing: Space.x2) {
-            header(isCompact: isCompact)
-            if !devices.isPlayable { DevicePanel(devices: devices, isCompact: isCompact) }
+      } short: {
+        HStack(spacing: scaled(Space.x4)) {
+          VStack(spacing: scaled(Space.x2)) {
+            header
+            if !devices.isPlayable {
+              panel
+            } else if screen == .paused {
+              ControlsCard(scheme: devices.activeScheme)
+            }
           }
           menu
         }
@@ -30,8 +39,12 @@ struct PauseEndView: View {
     }
   }
 
-  @ViewBuilder private func header(isCompact: Bool) -> some View {
-    let role: TextRole = isCompact ? .title : .hero
+  private var panel: some View {
+    DevicePanel(devices: devices, isCompact: scaled.isCompact)
+  }
+
+  @ViewBuilder private var header: some View {
+    let role: TextRole = scaled.isCompact ? .title : .hero
     switch screen {
     case .ended(won: true):
       HeaderBlock(
@@ -46,20 +59,19 @@ struct PauseEndView: View {
   }
 
   private var menu: some View {
-    VStack(spacing: Space.x2) {
+    VStack(spacing: scaled(Space.x2)) {
       MenuList(screen: screen, devices: devices, selection: selection, perform: perform)
-      Group {
-        if devices.isPlayable {
-          SelectHint(scheme: devices.activeScheme)
-        } else {
-          Text("Reconnect to keep playing")
-            .textRole(.label)
-            .foregroundStyle(Palette.navy.color)
-        }
-      }
-      .padding(.horizontal, Space.x2)
-      .padding(.vertical, Space.half)
-      .block(Palette.cream, radius: Radius.small)
+      HintBlock(text: hint)
+    }
+  }
+
+  private var hint: LocalizedStringKey {
+    if devices.isPlayable {
+      devices.activeScheme.selectHint
+    } else if screen == .paused {
+      "Reconnect to keep playing"
+    } else {
+      "Reconnect to restart"
     }
   }
 }

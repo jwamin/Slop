@@ -1,4 +1,5 @@
 import FMCore
+import Foundation
 import Testing
 
 @testable import FullMetal
@@ -37,13 +38,30 @@ struct OverlayLogicTests {
     #expect(selection.handle(.back, on: .paused, devices: InputDevices()) == nil)
   }
 
-  @Test func missingDevicesLeaveOnlyQuit() {
+  @Test func missingDevicesHighlightNothingUntilAMove() {
     let none = InputDevices(hasKeyboard: true)
     var selection = MenuSelection()
-    #expect(selection.handle(.select, on: .paused, devices: none) == .quitToTitle)
+    for screen in [AppScreen.paused, .ended(won: true)] {
+      #expect(selection.selected(on: screen, devices: none) == nil)
+      #expect(selection.handle(.select, on: screen, devices: none) == nil)
+      #expect(selection.handle(.back, on: screen, devices: none) == nil)
+      #expect(selection.handle(.select, on: screen, devices: none) == nil)
+      #expect(selection.handle(.down, on: screen, devices: none) == nil)
+      #expect(selection.selected(on: screen, devices: none) == .quitToTitle)
+      #expect(selection.handle(.select, on: screen, devices: none) == .quitToTitle)
+    }
     #expect(MenuItem.items(for: .paused, devices: none).map(\.isEnabled) == [false, false, true])
     #expect(
       MenuItem.items(for: .ended(won: true), devices: none).map(\.isEnabled) == [false, true])
+  }
+
+  @Test func highlightReturnsToTheFirstButtonWhenDevicesReturn() {
+    let none = InputDevices()
+    var selection = MenuSelection()
+    _ = selection.handle(.down, on: .paused, devices: none)
+    #expect(selection.selected(on: .paused, devices: pad) == .resume)
+    _ = selection.handle(.down, on: .ended(won: false), devices: none)
+    #expect(selection.selected(on: .ended(won: false), devices: pad) == .restart)
   }
 
   @Test func connectInputListsWhatIsMissing() {
@@ -72,6 +90,36 @@ struct OverlayLogicTests {
     #expect(fresh.health == "0")
     #expect(!fresh.showsHit)
     #expect(fresh.damageStrength == 0)
+  }
+
+  @Test func emptyMagazineIsCalledOut() {
+    #expect(HUDReadout(HUDState(ammo: 0, magazineSize: 12)).isEmpty)
+    #expect(!HUDReadout(HUDState(ammo: 0, magazineSize: 12, reloadProgress: 0.5)).isEmpty)
+    #expect(!HUDReadout(HUDState(ammo: 1, magazineSize: 12)).isEmpty)
+    #expect(!HUDReadout(HUDState()).isEmpty)
+  }
+
+  @Test func interfaceScaleFollowsTheWindow() {
+    func factor(_ width: CGFloat, _ height: CGFloat) -> CGFloat {
+      InterfaceScale(window: CGSize(width: width, height: height)).factor
+    }
+    #expect(factor(852, 393) == 1)
+    #expect(factor(2560, 1440) == 1.8)
+    #expect(factor(5120, 2880) == 2)
+    #expect(factor(375, 1024) == 1)
+    #expect(InterfaceScale(window: CGSize(width: 667, height: 375)).isCompact)
+  }
+
+  @Test func damageArrowPointsTheWayOfTheDamage() {
+    #expect(DamageArrow.offset(angle: 0, radius: 10).height == -10)
+    #expect(DamageArrow.offset(angle: .pi / 2, radius: 10).width < -9)
+  }
+
+  @Test func controlsAndAnnouncementsFollowTheDevices() {
+    #expect(ControlBinding.bindings(for: .gamepad).count == 6)
+    #expect(ControlBinding.bindings(for: .keyboardMouse).last?.input == "Esc or P")
+    #expect(Announcement.devices(pad) == "Controls connected")
+    #expect(Announcement.devices(InputDevices(hasKeyboard: true)).contains("Controller"))
   }
 
   @Test func textPairsMeetContrast() {

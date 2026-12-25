@@ -32,29 +32,43 @@ struct MenuItem: Equatable, Identifiable {
   }
 }
 
-/// Which menu button is highlighted. Starts at the first enabled one on every new screen.
+/// Which menu button is highlighted.
+///
+/// Starts at the first button on every new screen. While devices are missing nothing is
+/// highlighted until the player moves, so a stray press cannot quit; when they return the
+/// highlight goes back to the first button.
 struct MenuSelection: Equatable {
   private var screen: AppScreen?
   private var action: MenuAction?
+  private var wasPlayable = true
 
-  /// The highlighted action on `screen`, or `nil` if it has no enabled button.
+  /// The highlighted action on `screen`, if any.
   func selected(on screen: AppScreen, devices: InputDevices) -> MenuAction? {
-    let enabled = MenuItem.items(for: screen, devices: devices).filter(\.isEnabled).map(\.action)
-    if self.screen == screen, let action, enabled.contains(action) {
+    let enabled = enabledActions(on: screen, devices: devices)
+    if self.screen == screen, wasPlayable == devices.isPlayable, let action,
+      enabled.contains(action)
+    {
       return action
     }
-    return enabled.first
+    return devices.isPlayable ? enabled.first : nil
   }
 
   /// Applies one command and returns the action it asks for, if any.
   mutating func handle(
     _ command: MenuCommand, on screen: AppScreen, devices: InputDevices
   ) -> MenuAction? {
-    let enabled = MenuItem.items(for: screen, devices: devices).filter(\.isEnabled).map(\.action)
+    let enabled = enabledActions(on: screen, devices: devices)
     let current = selected(on: screen, devices: devices)
     self.screen = screen
+    wasPlayable = devices.isPlayable
     action = current
-    guard let current, let index = enabled.firstIndex(of: current) else { return nil }
+    guard let current, let index = enabled.firstIndex(of: current) else {
+      // The first move only highlights.
+      if command == .up || command == .down {
+        action = enabled.first
+      }
+      return nil
+    }
     switch command {
     case .up: action = enabled[max(index - 1, 0)]
     case .down: action = enabled[min(index + 1, enabled.count - 1)]
@@ -63,5 +77,9 @@ struct MenuSelection: Equatable {
     case .left, .right: break
     }
     return nil
+  }
+
+  private func enabledActions(on screen: AppScreen, devices: InputDevices) -> [MenuAction] {
+    MenuItem.items(for: screen, devices: devices).filter(\.isEnabled).map(\.action)
   }
 }

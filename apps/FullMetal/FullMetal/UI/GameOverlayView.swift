@@ -15,21 +15,38 @@ struct GameOverlayView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    ZStack {
-      switch screen {
-      case .unsupported:
-        UnsupportedView()
-      case .connectInput:
-        ConnectInputView(devices: devices)
-      case .title:
-        TitleView(devices: devices, selection: selection, perform: perform)
-      case .playing:
-        HUDView(state: hud)
-      case .paused, .ended:
-        PauseEndView(screen: screen, devices: devices, selection: selection, perform: perform)
+    GeometryReader { proxy in
+      ZStack {
+        switch screen {
+        case .unsupported:
+          UnsupportedView()
+        case .connectInput:
+          ConnectInputView(devices: devices)
+        case .title:
+          TitleView(devices: devices, selection: selection, perform: perform)
+        case .playing:
+          HUDView(state: hud)
+        case .paused, .ended:
+          PauseEndView(screen: screen, devices: devices, selection: selection, perform: perform)
+        }
       }
+      .frame(width: proxy.size.width, height: proxy.size.height)
+      .environment(\.interfaceScale, InterfaceScale(window: proxy.size))
     }
     .animation(reduceMotion ? nil : .easeOut(duration: Motion.quick), value: screen)
+    .onChange(of: selectedTitle) { _, title in
+      if let title {
+        AccessibilityNotification.Announcement(title).post()
+      }
+    }
+    .onChange(of: devices.missing) {
+      AccessibilityNotification.Announcement(Announcement.devices(devices)).post()
+    }
+  }
+
+  private var selectedTitle: String? {
+    let selected = selection.selected(on: screen, devices: devices)
+    return MenuItem.items(for: screen, devices: devices).first { $0.action == selected }?.title
   }
 }
 

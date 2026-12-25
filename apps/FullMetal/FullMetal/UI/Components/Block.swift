@@ -5,17 +5,22 @@ struct BlockModifier: ViewModifier {
   let fill: Swatch
   var radius = Radius.large
   var hasShadow = true
+  var outline = Stroke.outline
+
+  @Environment(\.interfaceScale) private var scaled
 
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: radius)
+    let shape = RoundedRectangle(cornerRadius: scaled(radius))
     content
       .background {
         ZStack {
           if hasShadow {
-            shape.fill(Palette.navy.color).offset(x: Stroke.shadow, y: Stroke.shadow)
+            shape.fill(Palette.navy.color)
+              .offset(x: scaled(Stroke.shadow), y: scaled(Stroke.shadow))
           }
-          shape.fill(fill.color)
-          shape.strokeBorder(Palette.navy.color, lineWidth: Stroke.outline)
+          // The fill sits inside the outline colour, so no fill shows around the edge.
+          shape.fill(Palette.navy.color)
+          shape.inset(by: scaled(outline)).fill(fill.color)
         }
       }
   }
@@ -23,8 +28,9 @@ struct BlockModifier: ViewModifier {
 
 extension View {
   func block(
-    _ fill: Swatch, radius: CGFloat = Radius.large, hasShadow: Bool = true
+    _ fill: Swatch, radius: CGFloat = Radius.large, hasShadow: Bool = true,
+    outline: CGFloat = Stroke.outline
   ) -> some View {
-    modifier(BlockModifier(fill: fill, radius: radius, hasShadow: hasShadow))
+    modifier(BlockModifier(fill: fill, radius: radius, hasShadow: hasShadow, outline: outline))
   }
 }

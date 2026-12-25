@@ -20,6 +20,7 @@ struct ScreenshotTests {
     ("ipad-portrait", CGSize(width: 820, height: 1180)),
     ("ipad-narrow", CGSize(width: 375, height: 1024)),
     ("mac", CGSize(width: 1280, height: 800)),
+    ("desktop-large", CGSize(width: 2560, height: 1440)),
   ]
 
   private var shouldWrite: Bool {
@@ -36,6 +37,7 @@ struct ScreenshotTests {
     let hurt = HUDState(
       health: 18, ammo: 0, magazineSize: 12, reloadProgress: 0.6, wave: 3, enemiesRemaining: 1,
       secondsSinceHit: 0.05, secondsSinceDamaged: 0.1, damageAngle: .pi / 2)
+    let empty = HUDState(health: 55, ammo: 0, magazineSize: 12, enemiesRemaining: 3)
     let screens: [(String, AppScreen, InputDevices, HUDState, Swatch)] = [
       ("title", .title, pad, hud, Palette.navy),
       ("connect", .connectInput, InputDevices(hasKeyboard: true), hud, Palette.navy),
@@ -43,6 +45,7 @@ struct ScreenshotTests {
       ("hud-sand", .playing, pad, hud, Swatch(0xE8D3A2)),
       ("hud-sky", .playing, pad, hurt, Swatch(0x9FD3F5)),
       ("hud-dark", .playing, pad, hurt, Swatch(0x0B0D10)),
+      ("hud-empty", .playing, pad, empty, Swatch(0xE8D3A2)),
       ("paused", .paused, pad, hud, Swatch(0xE8D3A2)),
       ("paused-missing", .paused, InputDevices(hasKeyboard: true), hud, Swatch(0xE8D3A2)),
       ("won", .ended(won: true), pad, hud, Swatch(0x9FD3F5)),
@@ -70,6 +73,61 @@ struct ScreenshotTests {
       print("FM screenshots: \(output.path())")
     }
   }
+
+  #if os(iOS)
+    /// Renders menus in a real window, which can draw scroll views, at accessibility sizes.
+    @Test func rendersMenusAtAccessibilitySizes() async throws {
+      let pad = InputDevices(hasGamepad: true)
+      let screens: [(String, AppScreen, InputDevices)] = [
+        ("title", .title, pad),
+        ("connect", .connectInput, InputDevices(hasKeyboard: true)),
+        ("paused", .paused, pad),
+        ("paused-missing", .paused, InputDevices(hasKeyboard: true)),
+        ("won", .ended(won: true), pad),
+      ]
+      let textSizes: [(String, DynamicTypeSize)] = [
+        ("default", .large), ("ax1", .accessibility1), ("ax5", .accessibility5),
+      ]
+      let windows = Self.sizes.filter {
+        ["iphone", "iphone-small", "ipad-narrow", "ipad-portrait"].contains($0.name)
+      }
+      let scene = try #require(
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+      for (name, screen, devices) in screens {
+        for (textName, textSize) in textSizes {
+          for (sizeName, size) in windows {
+            let view = GameOverlayView(
+              screen: screen, devices: devices, hud: HUDState(), selection: MenuSelection(),
+              perform: { _ in }
+            )
+            .background(Swatch(0xE8D3A2).color)
+            .environment(\.dynamicTypeSize, textSize)
+            let controller = UIHostingController(rootView: view)
+            controller.safeAreaRegions = []
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
+            window.rootViewController = controller
+            window.isHidden = false
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+              window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            window.isHidden = true
+            if shouldWrite {
+              try write(try #require(image.cgImage), to: "ios-\(name)-\(textName)-\(sizeName).png")
+            }
+          }
+        }
+      }
+      if shouldWrite {
+        print("FM screenshots: \(output.path())")
+      }
+    }
+  #endif
 
   @Test func exportsAppIcon() throws {
     guard shouldWrite else { return }

@@ -3,6 +3,7 @@ import SwiftUI
 private struct TextStyleModifier: ViewModifier {
   private let role: TextRole
   @ScaledMetric private var size: CGFloat
+  @Environment(\.interfaceScale) private var scaled
 
   init(role: TextRole) {
     self.role = role
@@ -10,7 +11,7 @@ private struct TextStyleModifier: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    content.font(.system(size: size, weight: role.weight, design: .rounded))
+    content.font(.system(size: scaled(size), weight: role.weight, design: .rounded))
   }
 }
 
