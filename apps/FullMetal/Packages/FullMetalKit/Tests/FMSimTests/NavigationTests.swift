@@ -73,3 +73,45 @@ func usesLegalDoorwaysInAngledWalls(yaw: Float, offset: Float) {
   let events = simulation.run(60 * 25)
   #expect(events.contains { if case .playerDamaged = $0 { true } else { false } })
 }
+
+/// Whether a single enemy at `enemy` gets to hurt a motionless player.
+private func attacks(_ level: LevelData, within seconds: Int = 30) -> Bool {
+  var tunables = SimulationTunables()
+  tunables.openingDelay = 0
+  tunables.minimumSpawnDistance = 0
+  tunables.waves = [.init(enemyCount: 1, enemySpeed: 3.5, spawnInterval: 0)]
+  var simulation = Simulation(level: level, seed: 1, tunables: tunables)
+  return simulation.run(60 * seconds).contains {
+    if case .playerDamaged = $0 { true } else { false }
+  }
+}
+
+@Test(arguments: [Float(0), 0.3, 0.75], [Float(0.4), 0.6, 0.8, 1])
+func reachesAPlayerStandingBesideALowObstacle(yaw: Float, gap: Float) {
+  // A bench on sloping ground with the player close beside it, at many angles.
+  let bench = Collider(
+    shape: .box(center: SIMD3(0, 1.35, 0), halfExtents: SIMD3(3, 0.6, 0.65), yaw: yaw),
+    surface: .stone)
+  for step in 0..<16 {
+    let angle = Float(step) / 16 * 2 * .pi
+    let local = SIMD2(cos(angle) * (3 + gap), sin(angle) * (0.65 + gap))
+    let player = SIMD3(
+      cos(yaw) * local.x + sin(yaw) * local.y, 0, -sin(yaw) * local.x + cos(yaw) * local.y)
+    let level = TestLevel.make(
+      height: { x, _ in 1 + x * 0.02 }, colliders: [bench], player: player,
+      enemies: [SIMD3(1, 0, -12)])
+    #expect(attacks(level), "angle \(angle)")
+  }
+}
+
+@Test(arguments: 0..<9)
+func goesRoundALowWallBeyondAHump(step: Int) {
+  // The middle of the straight line is on a hump higher than the top of the wall.
+  let wall = Collider(
+    shape: .box(center: SIMD3(0, 1.5, -9), halfExtents: SIMD3(4, 0.5, 0.2), yaw: 0),
+    surface: .stone)
+  let level = TestLevel.make(
+    height: { _, z in 1 + 2 * max(0, 1 - abs(z) / 6) }, colliders: [wall],
+    player: SIMD3(Float(step) * 0.4 - 1.6, 0, 12), enemies: [SIMD3(0, 0, -13)])
+  #expect(attacks(level, within: 60))
+}

@@ -107,6 +107,7 @@ public struct Simulation: Simulating, Sendable {
     waveDelayTicks = Self.ticks(tunables.openingDelay)
     spawnDelayTicks = 0
     navigationTick = 0
+    navigation.forgetGoal()
     updateSnapshot()
   }
 
@@ -347,10 +348,8 @@ public struct Simulation: Simulating, Sendable {
 
   private mutating func updateEnemies(_ events: inout [GameEvent]) {
     let goal = SIMD2(position.x, position.z)
-    if phase == .playing, !enemies.isEmpty,
-      navigation.goalCell != navigation.cell(at: goal), tick >= navigationTick
-    {
-      navigation.setGoal(goal, terrain: world.level.terrain)
+    if phase == .playing, !enemies.isEmpty, tick >= navigationTick, navigation.isStale(for: goal) {
+      navigation.setGoal(goal, attackRange: tunables.attackRange, world: world)
       navigationTick = tick + 10
     }
 
