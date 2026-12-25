@@ -1,0 +1,49 @@
+# FullMetal design system
+
+Retrofuturist: bright flat colour blocks, very large rounded type, thick outlines, hard shadows.
+Values live in `FullMetal/UI/DesignTokens.swift`; views use only those. There is one look, the
+same in light and dark mode, because the interface sits on the game world.
+
+## Colour
+
+| Token | Hex | Use |
+|---|---|---|
+| `navy` | #14213D | All text on light blocks, outlines, shadows, pause scrim |
+| `cream` | #FFF4DC | Default block, crosshair |
+| `sunny` | #FFC629 | Selected button, Paused, reloading, ring of the mark |
+| `tomato` | #FF6B52 | Danger: low health, lost, damage arrow, hit marker |
+| `electric` | #1F4FD8 | Sky, health meter, icon background, accent colour |
+| `mint` | #7FE0B8 | Good: won, device requirement met |
+| `tangerine` | #FF8A1F | Sun, ammo meter |
+
+Text is `navy` on cream, sunny, tomato, mint or tangerine (all at least 4.5:1, tested). Never put
+text straight on the world or on the island backdrop; give it a block. Colour is never the only
+signal: pair it with a word, symbol or shape.
+
+## Type, space, shape, motion
+
+- Text: `hero` 72, `title` 44, `heading` 28, `body` 17, `label` 15, system rounded, via
+  `.textRole(_:)`, which follows Dynamic Type. The HUD stops growing at Accessibility 1.
+- Space: 4, 8, 16, 24, 32, 48 (`Space`). Radii: 8 small, 24 large. Outline 3, shadow offset 6.
+- Targets are at least 48 high. Windows under 500 high use the compact layout.
+- Motion: 0.15 s ease and a 1.05 scale on the selected button, both off with Reduce Motion.
+  Hit marker 0.2 s; damage arrow fades over 1 s.
+
+## Components (`FullMetal/UI/Components`)
+
+`.block(_:)` for any panel; `HeaderBlock` for screen titles; `MenuList` and `MenuButton` for
+choices; `MenuScaffold` to fit a menu to the window; `DevicePanel` for missing input;
+`IslandBackdrop` behind full-screen menus; `Sight` and `DamageArrow` in the HUD; `RingMark`.
+
+## Icon
+
+`RingMark`, the ring building as a gun sight, on `electric` (dark: `navy`; tinted: greys).
+The outline and shadow are dropped at 32 pixels and under. The Swift view is the master; export
+the PNGs by running the tests with `TEST_RUNNER_FM_SCREENSHOTS=1` set, then copy `icon-*.png`
+from the printed folder into `AppIcon.appiconset`.
+
+## Wiring
+
+`GameOverlayView(screen:devices:hud:selection:perform:)` draws every screen over the world.
+The owner keeps a `MenuSelection` and passes each `MenuCommand` to
+`selection.handle(_:on:devices:)`, sending any returned `MenuAction` to `AppState`.
