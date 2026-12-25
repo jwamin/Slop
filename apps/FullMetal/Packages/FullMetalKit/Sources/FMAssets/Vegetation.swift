@@ -10,7 +10,14 @@ struct Vegetation {
   private let treeLight: Int
   private let shrubs: [Int]
   private let blossoms: Int
-  private let rocks: [Int]
+  private let rocks: [Rock]
+
+  private struct Rock {
+    var mesh: Int
+    /// Farthest a vertex reaches from the vertical axis, and highest above the origin.
+    var reach: Float
+    var top: Float
+  }
 
   private static let palmHeight: Float = 6.4
   private static let palmLean: Float = 0.9
@@ -37,11 +44,16 @@ struct Vegetation {
     }
     shrubs = variants
     blossoms = scene.register(Self.makeCanopy(&generator, height: 0.62, spread: 0.5, leaves: 30))
-    var stones: [Int] = []
+    var stones: [Rock] = []
     for _ in 0..<3 {
       var builder = MeshBuilder()
       builder.boulder(radii: SIMD3(1, 0.7, 0.85), generator: &generator)
-      stones.append(scene.register(builder))
+      let points = builder.vertices.map(\.position)
+      stones.append(
+        Rock(
+          mesh: scene.register(builder),
+          reach: points.map { simd_length(SIMD2($0.x, $0.z)) }.max() ?? 0,
+          top: points.map(\.y).max() ?? 0))
     }
     rocks = stones
   }
@@ -50,15 +62,21 @@ struct Vegetation {
     SIMD3(palmLean * t * t, palmHeight * t, 0)
   }
 
+  /// The pieces of the palm trunk, shared by its mesh and its colliders.
+  private static var palmSegments: [(from: SIMD3<Float>, to: SIMD3<Float>, radius: Float)] {
+    let count = 9
+    return (0..<count).map { i in
+      let t = Float(i) / Float(count)
+      return (spine(t), spine(t + 1 / Float(count)), 0.22 - 0.1 * t)
+    }
+  }
+
   private static func makePalmTrunk() -> MeshBuilder {
     var builder = MeshBuilder()
-    let segments = 9
-    for i in 0..<segments {
-      let t = Float(i) / Float(segments)
-      let radius = 0.22 - 0.1 * t
+    for segment in palmSegments {
       builder.tube(
-        from: spine(t), to: spine(t + 1 / Float(segments)), radius: radius,
-        endRadius: radius * 0.78, sides: 9)
+        from: segment.from, to: segment.to, radius: segment.radius,
+        endRadius: segment.radius * 0.78, sides: 9)
     }
     return builder
   }
@@ -129,10 +147,17 @@ struct Vegetation {
   ) {
     scene.place(palmTrunk, .bark, at: base, yaw: yaw, scale: scale)
     scene.place(palmCrown, .frond, at: base, yaw: yaw, scale: scale)
-    scene.colliders.append(
-      Collider(
-        shape: .cylinder(base: base, radius: 0.22 * scale, height: 2.6 * scale),
-        surface: .foliage))
+    // One upright cylinder per piece, stepping along the lean.
+    for segment in Self.palmSegments {
+      var middle = (segment.from + segment.to) / 2
+      middle.y = segment.from.y
+      scene.colliders.append(
+        Collider(
+          shape: .cylinder(
+            base: base + simd_quatf.yaw(yaw).act(middle) * scale,
+            radius: segment.radius * scale, height: (segment.to.y - segment.from.y) * scale),
+          surface: .foliage))
+    }
   }
 
   func tree(_ scene: inout SceneBuilder, at base: SIMD3<Float>, yaw: Float, scale: Float) {
@@ -162,12 +187,13 @@ struct Vegetation {
   func rock(
     _ scene: inout SceneBuilder, at base: SIMD3<Float>, variant: Int, yaw: Float, size: Float
   ) {
-    scene.place(
-      rocks[variant % rocks.count], .rock, at: base + SIMD3(0, size * 0.15, 0), yaw: yaw,
-      scale: size)
+    let rock = rocks[variant % rocks.count]
+    let sink = size * 0.15
+    scene.place(rock.mesh, .rock, at: base + SIMD3(0, sink, 0), yaw: yaw, scale: size)
+    // Enclose the drawn stone, so the camera can never get inside it.
     scene.colliders.append(
       Collider(
-        shape: .cylinder(base: base, radius: size * 0.8, height: size * 0.75),
+        shape: .cylinder(base: base, radius: rock.reach * size, height: rock.top * size + sink),
         surface: .stone))
   }
 }

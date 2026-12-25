@@ -40,7 +40,7 @@ enum Outdoors {
     generator: inout SeededGenerator, seed: UInt64
   ) {
     // Boardwalk from the sand up to the main entrance, lying on the terrain triangles.
-    terrain.addOverlay(.timber, x: -3...3, z: -45 ... -24, lift: 0.015, to: &scene)
+    terrain.addOverlay(.timber, x: -3...3, z: -45 ... -22.5, lift: 0.018, to: &scene)
     for z in stride(from: Float(-43.5), through: -28.5, by: 5) {
       for x: Float in [-3.4, 3.4] {
         let base = ground(terrain, x, z)
@@ -114,8 +114,11 @@ enum Outdoors {
         outward: SIMD3(0, 1, 0))
     }
     // Low planters along the sea front give cover; the gaps line up with the doors.
-    for bay in [0, 2, 4, 6, 8, 10] {
-      let angle = Layout.bayStart(bay) + Layout.bayAngle / 2
+    // In the middle of bays without a door, or on the column line between two doors.
+    for (bay, place) in [(0, 0.5), (2, 0.5), (4, 0), (7, 0), (8, 0.5), (10, 0.5)]
+      as [(Int, Float)]
+    {
+      let angle = Layout.bayStart(bay) + place * Layout.bayAngle
       let yaw = Layout.tangentYaw(angle)
       let base = Layout.ring(angle, 82, floorY)
       planter(&scene, plants: plants, base: base, halfWidth: 1.7, yaw: yaw, seed: bay)
