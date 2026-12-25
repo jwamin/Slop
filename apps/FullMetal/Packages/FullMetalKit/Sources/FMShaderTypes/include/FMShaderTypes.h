@@ -108,9 +108,8 @@ typedef struct {
 // pixels, x right and y down, each within -0.5...0.5. Zero when not upscaling. In clip space
 //   clip.x += -2 * jitter.x / renderSize.x * clip.w
 //   clip.y +=  2 * jitter.y / renderSize.y * clip.w
-// MetalFX: jitterOffsetX = jitter.x, jitterOffsetY = jitter.y, motionVectorScaleX/Y =
-// renderSize.x/y, depthReversed = true. The header asks for "the subpixel sampling coordinate";
-// the sign still has to be confirmed by a convergence test on real output.
+// MetalFX: jitterOffsetX = -jitter.x, jitterOffsetY = -jitter.y (negated; measured with
+// MTLFXTemporalScaler), motionVectorScaleX/Y = renderSize.x/y, depthReversed = true.
 //
 // Sky: depth 0 is infinitely far, so unprojecting it gives w = 0. Treat the xyz as a direction
 // (normalise, do not divide by w), and reproject it with w = 0 for its motion vector.

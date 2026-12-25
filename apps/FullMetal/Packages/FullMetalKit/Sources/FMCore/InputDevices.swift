@@ -60,6 +60,9 @@ public enum PointerLock: Sendable, Equatable {
 }
 
 /// A source of input, implemented by FMInput and by test fakes.
+///
+/// A disconnect is delivered as one update: `activeScheme` never switches away from a device
+/// before that device is reported gone.
 @MainActor
 public protocol InputSource: AnyObject {
   /// The devices connected now.

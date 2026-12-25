@@ -40,6 +40,9 @@ public struct SpawnPoint: Sendable, Equatable {
 }
 
 /// The static level as the simulation and audio see it.
+///
+/// In M1 every terrain impact reports `Surface.sand`, indoor floors included. Collider
+/// impacts report the collider's surface.
 public struct LevelData: Sendable, Equatable {
   public var terrain: Heightfield
   /// World y of the still water surface.

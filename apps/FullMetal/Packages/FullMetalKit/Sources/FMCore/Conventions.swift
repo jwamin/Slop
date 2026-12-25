@@ -17,8 +17,8 @@
 ///
 /// Collision in M1:
 /// - Actors stand only on terrain: feet y is `Heightfield.height(x:z:)`. They never stand on
-///   colliders, so every floor (indoors too) is terrain. Floor meshes drawn over it lie
-///   flush and have no collider.
+///   colliders, so every floor (indoors too) is terrain. Floor meshes drawn over it sit
+///   1-2 cm above it, to avoid z-fighting, and have no collider.
 /// - Actors are vertical cylinders (`ActorMetrics` radius and height). A collider blocks
 ///   movement if it overlaps the actor's height, from 0.05 m above the feet to the top of
 ///   the actor. There is no stepping up.
