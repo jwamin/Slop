@@ -34,7 +34,7 @@
     let device: any MTLDevice
     private let world: WorldData
     private let queue: any MTL4CommandQueue
-    private let commandBuffer: any MTL4CommandBuffer
+    private var commandBuffer: any MTL4CommandBuffer
     private let arguments: any MTL4ArgumentTable
     private let completion: any MTLSharedEvent
     private let fence: any MTLFence
@@ -200,6 +200,12 @@
       let size = resolver.renderSize(for: output, settings: settings)
       guard targets?.size != size || outputSize != output || resolver.needsResize else { return }
       try waitUntilIdle()
+      // GPU validation keeps a pointer in a used command buffer to the heap of the scaler
+      // that is about to be released, and crashes on reuse.
+      guard let fresh = device.makeCommandBuffer() else {
+        throw RendererError.creationFailed("command buffer")
+      }
+      commandBuffer = fresh
       targets?.all.forEach(residency.remove)
       targets = nil
       let new = try FrameTargets(device: device, size: size, residency: residency)

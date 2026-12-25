@@ -204,7 +204,7 @@
       for (name, yaw) in [("atrium-sea", Float(0)), ("atrium-court", Float.pi)] {
         let frame = RenderFrame(
           snapshot: session.snapshot, camera: CameraPose(position: eye, yaw: yaw, pitch: 0.1),
-          time: 100)
+          time: 100, settings: RenderSettings(upscaling: .native))
         write(frame, name: name, overlay: false)
       }
     }
@@ -213,7 +213,9 @@
 
     private func snap(_ name: String) {
       guard let session else { return }
-      let frame = RenderFrame(snapshot: session.snapshot, camera: session.camera, time: 100)
+      let frame = RenderFrame(
+        snapshot: session.snapshot, camera: session.camera, time: 100,
+        settings: RenderSettings(upscaling: .native))
       write(frame, name: name, overlay: true)
       skippedFrames = 4
     }
