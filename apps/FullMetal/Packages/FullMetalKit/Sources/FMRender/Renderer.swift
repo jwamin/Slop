@@ -43,6 +43,8 @@
     private let toneMap: ToneMapPass
     private var slots: [Slot] = []
     private var history = FrameHistory()
+    /// Set when the targets are recreated; cleared once a frame that saw it is committed.
+    private var needsHistoryReset = false
     /// Committed frames. The GPU signals `completion` with this number after each.
     private(set) var frameCount: UInt64 = 0
     private(set) var targets: FrameTargets?
@@ -123,7 +125,13 @@
     }
 
     /// Draws a frame into `drawable` and presents it.
+    ///
+    /// - Throws: `RendererError.invalidTarget` if the drawable does not have
+    ///   `outputPixelFormat`, or another `RendererError`.
     public func draw(_ frame: RenderFrame, to drawable: any CAMetalDrawable) throws {
+      guard drawable.texture.pixelFormat == Self.outputPixelFormat else {
+        throw RendererError.invalidTarget
+      }
       attach(drawable.layer)
       try encode(frame, output: drawable.texture) { submit in
         queue.waitForDrawable(drawable)
@@ -172,9 +180,9 @@
       attachedLayer = layer
     }
 
-    private func resizeIfNeeded(output: SIMD2<Int>, settings: RenderSettings) throws -> Bool {
+    private func resizeIfNeeded(output: SIMD2<Int>, settings: RenderSettings) throws {
       let size = resolver.renderSize(for: output, settings: settings)
-      guard targets?.size != size || outputSize != output else { return false }
+      guard targets?.size != size || outputSize != output else { return }
       try waitUntilIdle()
       targets?.all.forEach(residency.remove)
       targets = nil
@@ -186,7 +194,7 @@
       residency.commit()
       targets = new
       outputSize = output
-      return true
+      needsHistoryReset = true
     }
 
     private func encode(
@@ -194,7 +202,7 @@
     ) throws {
       try checkStatus()
       let outputSize = SIMD2(output.width, output.height)
-      let resized = try resizeIfNeeded(output: outputSize, settings: frame.settings)
+      try resizeIfNeeded(output: outputSize, settings: frame.settings)
       guard let targets else { throw RendererError.creationFailed("render targets") }
 
       // Wait for the frame that last used this slot.
@@ -220,7 +228,7 @@
       let context = FrameContext(
         uniforms: uniforms, frameAddress: slot.uniforms.gpuAddress, targets: targets,
         scene: scene, dynamicInstances: slot.instances, dynamicItems: items,
-        resetHistory: step.isReset || resized, arguments: arguments)
+        resetHistory: step.isReset || needsHistoryReset, arguments: arguments)
 
       slot.allocator.reset()
       commandBuffer.beginCommandBuffer(allocator: slot.allocator)
@@ -243,6 +251,7 @@
       frameCount += 1
       queue.signalEvent(completion, value: frameCount)
       history = nextHistory
+      needsHistoryReset = false
     }
 
     /// Copies the moving instances into the slot's buffer, growing it if needed.

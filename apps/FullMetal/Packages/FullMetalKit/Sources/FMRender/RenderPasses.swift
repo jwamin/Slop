@@ -5,15 +5,17 @@
     /// Starts a render pass that waits for earlier passes' fragment, compute and copy work.
     ///
     /// Passes share the scene targets, across frames too, and Metal 4 tracks no hazards.
+    /// Attachments and fragment reads are covered. A pass whose vertex stage reads something
+    /// an earlier pass wrote adds `.vertex` to `beforeStages`.
     func makeSceneEncoder(
-      _ descriptor: MTL4RenderPassDescriptor, label: String
+      _ descriptor: MTL4RenderPassDescriptor, label: String, beforeStages: MTLStages = .fragment
     ) throws -> any MTL4RenderCommandEncoder {
       guard let encoder = makeRenderCommandEncoder(descriptor: descriptor) else {
         throw RendererError.creationFailed(label)
       }
       encoder.label = label
       encoder.barrier(
-        afterQueueStages: [.fragment, .dispatch, .blit], beforeStages: [.vertex, .fragment],
+        afterQueueStages: [.fragment, .dispatch, .blit], beforeStages: beforeStages,
         visibilityOptions: .device)
       return encoder
     }
