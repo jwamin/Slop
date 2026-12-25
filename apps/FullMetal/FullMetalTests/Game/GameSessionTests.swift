@@ -53,6 +53,7 @@ private final class FakeInput: InputSource {
   var frame = InputFrame()
   var isCaptured = false
   var refusesCapture = false
+  var captureRequests = 0
 
   func poll(deltaTime: Double) -> InputFrame {
     defer { frame = InputFrame() }
@@ -61,6 +62,7 @@ private final class FakeInput: InputSource {
 
   func setPointerCaptured(_ captured: Bool) {
     isCaptured = captured
+    captureRequests += 1
     set(captured ? (refusesCapture ? .unavailable : .locked) : .released)
   }
 
@@ -82,10 +84,14 @@ private struct Rig {
   let log = StubLog()
   let session: GameSession
 
-  init(devices: InputDevices = InputDevices(hasGamepad: true)) {
+  init(
+    devices: InputDevices = InputDevices(hasGamepad: true),
+    afterFrame: @escaping (@escaping @MainActor () -> Void) -> Void = { $0() }
+  ) {
     input.devices = devices
     session = GameSession(
-      input: input, simulation: StubSimulation(log: log), audio: audio, makeSeed: { 7 })
+      input: input, simulation: StubSimulation(log: log), audio: audio, makeSeed: { 7 },
+      audioTailDuration: .milliseconds(20), afterFrame: afterFrame)
   }
 
   var screen: AppScreen { session.state.screen }
@@ -249,7 +255,7 @@ struct GameSessionTests {
   }
 
   @Test(arguments: [true, false])
-  func matchEndShowsTheResultAndThenQuietens(won: Bool) {
+  func matchEndShowsTheResultAndThenQuietens(won: Bool) async {
     let rig = Rig()
     rig.start()
     rig.finish(won: won)
@@ -257,8 +263,69 @@ struct GameSessionTests {
     #expect(!rig.input.isCaptured)
     #expect(rig.audio.events.contains(won ? .matchWon : .matchLost))
     #expect(!rig.audio.isPaused)
-    rig.run(frames: 100)
+    // No further frames are drawn.
+    await rig.session.audioTail?.value
     #expect(rig.audio.isPaused)
+  }
+
+  @Test func restartingCancelsTheAudioTail() async {
+    let rig = Rig()
+    rig.start()
+    rig.finish(won: true)
+    let tail = rig.session.audioTail
+    rig.run(frames: 40)
+    rig.session.perform(.restart)
+    await tail?.value
+    #expect(rig.screen == .playing)
+    #expect(!rig.audio.isPaused)
+  }
+
+  @Test func haltingDuringPlayReleasesAndSilences() {
+    let rig = Rig()
+    rig.start()
+    rig.session.halt()
+    #expect(!rig.input.isCaptured)
+    #expect(rig.audio.isPaused)
+    #expect(rig.input.onDevicesChanged == nil)
+    let ticks = rig.log.inputs.count
+    rig.run(frames: 5)
+    rig.session.perform(.restart)
+    rig.session.loseFocus()
+    #expect(rig.log.inputs.count == ticks)
+    #expect(!rig.input.isCaptured)
+    #expect(rig.audio.isPaused)
+  }
+
+  @Test func haltingDuringTheAudioTailSilencesAtOnce() async {
+    let rig = Rig()
+    rig.start()
+    rig.finish(won: false)
+    #expect(!rig.audio.isPaused)
+    rig.session.halt()
+    #expect(rig.audio.isPaused)
+    await rig.session.audioTail?.value
+    #expect(rig.audio.isPaused)
+  }
+
+  @Test func aFrameDoesNotCaptureThePointerItself() {
+    var deferred: [@MainActor () -> Void] = []
+    let rig = Rig(afterFrame: { deferred.append($0) })
+    rig.start()
+    #expect(rig.screen == .playing)
+    #expect(rig.input.captureRequests == 0)
+    for work in deferred { work() }
+    #expect(rig.input.isCaptured)
+    #expect(rig.input.captureRequests == 1)
+  }
+
+  @Test func aLateCaptureDoesNothingOnceTheScreenIsLeft() {
+    var deferred: [@MainActor () -> Void] = []
+    let rig = Rig(afterFrame: { deferred.append($0) })
+    rig.start()
+    rig.session.loseFocus()
+    for work in deferred { work() }
+    #expect(!rig.input.isCaptured)
+    #expect(rig.input.captureRequests == 0)
   }
 
   @Test func theEndScreenIgnoresChoicesAtFirst() {

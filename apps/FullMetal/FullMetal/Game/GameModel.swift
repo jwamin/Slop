@@ -22,6 +22,7 @@ final class GameModel {
   #endif
   @ObservationIgnored private var isLoading = false
   @ObservationIgnored private var isActive = true
+  @ObservationIgnored private(set) var isVisible = true
 
   func load() async {
     // A test bundle hosted in the app must not start a game.
@@ -63,7 +64,7 @@ final class GameModel {
         let session = GameSession(input: input, simulation: simulation, audio: audio)
         let loop = try RenderLoop(session: session, resources: resources)
         loop.onFailure = { [weak self] in
-          self?.status = .unsupported
+          self?.renderingFailed()
         }
         #if DEBUG && os(macOS)
           autoplay?.attach(session: session, loop: loop)
@@ -71,6 +72,7 @@ final class GameModel {
         if !isActive {
           session.loseFocus()
         }
+        loop.isPaused = isDrawingPaused
         renderLoop = loop
         status = .ready(session)
       } catch {
@@ -78,6 +80,14 @@ final class GameModel {
         status = .unsupported
       }
     #endif
+  }
+
+  /// Drawing has stopped for good.
+  func renderingFailed() {
+    if case .ready(let session) = status {
+      session.halt()
+    }
+    status = .unsupported
   }
 
   func loseFocus() {
@@ -89,12 +99,22 @@ final class GameModel {
   /// Follows the scene: pauses when not in front, and stops drawing when not on screen.
   func setActive(_ active: Bool, isVisible: Bool) {
     isActive = active
+    self.isVisible = isVisible
     if !active {
       loseFocus()
     }
-    #if !targetEnvironment(simulator) && !os(macOS)
-      // GPU work from the background is an error, and a GPU error is permanent.
-      renderLoop?.isPaused = !isVisible
+    #if !targetEnvironment(simulator)
+      renderLoop?.isPaused = isDrawingPaused
+    #endif
+  }
+
+  /// GPU work from the background is an error, and a GPU error is permanent. The Mac has no
+  /// such rule, and its scene phase does not follow the window.
+  var isDrawingPaused: Bool {
+    #if os(macOS)
+      false
+    #else
+      !isVisible
     #endif
   }
 

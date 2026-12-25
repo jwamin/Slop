@@ -1,3 +1,31 @@
+/// How often a failed renderer may be replaced. A long run of good frames restores the
+/// allowance, so that rare errors far apart never add up to giving up.
+nonisolated struct RebuildBudget {
+  static let maximum = 3
+  /// About ten seconds at 60 frames per second.
+  static let goodFramesToRecover = 600
+
+  private(set) var used = 0
+  private var goodFrames = 0
+
+  mutating func frameDrawn() {
+    guard used > 0 else { return }
+    goodFrames += 1
+    if goodFrames >= Self.goodFramesToRecover {
+      used = 0
+      goodFrames = 0
+    }
+  }
+
+  /// Takes one rebuild, or returns false when none is left.
+  mutating func spend() -> Bool {
+    goodFrames = 0
+    guard used < Self.maximum else { return false }
+    used += 1
+    return true
+  }
+}
+
 #if !targetEnvironment(simulator)
   import FMCore
   import FMRender
@@ -6,14 +34,12 @@
 
   /// Advances the game and draws it, paced by a `CAMetalDisplayLink` on the main run loop.
   final class RenderLoop: NSObject, @MainActor CAMetalDisplayLinkDelegate {
-    private static let maximumRebuilds = 3
-
     private let session: GameSession
     private let resources: RendererResources
     private(set) var renderer: Renderer
     private var link: CAMetalDisplayLink?
     private var lastTimestamp: CFTimeInterval?
-    private var rebuilds = 0
+    private var budget = RebuildBudget()
     private var layer: CAMetalLayer?
 
     /// Called when drawing cannot continue.
@@ -27,6 +53,10 @@
       didSet {
         link?.isPaused = isPaused
         lastTimestamp = nil
+        if isPaused {
+          // Lets the GPU finish before the app is suspended. An error shows at the next draw.
+          try? renderer.waitUntilIdle()
+        }
       }
     }
 
@@ -73,6 +103,7 @@
       let frame = session.advance(deltaTime: duration)
       do {
         try renderer.draw(frame, to: update.drawable)
+        budget.frameDrawn()
       } catch {
         recover(from: error)
         return
@@ -87,12 +118,11 @@
     /// A GPU error stops a renderer for good, so it is replaced a few times before giving up.
     private func recover(from error: any Error) {
       Logger.game.error("draw: \(String(describing: error), privacy: .public)")
-      guard rebuilds < Self.maximumRebuilds else {
+      guard budget.spend() else {
         stop()
         onFailure?()
         return
       }
-      rebuilds += 1
       let layer = layer
       stop()
       do {

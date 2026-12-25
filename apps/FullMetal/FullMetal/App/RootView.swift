@@ -29,7 +29,8 @@ struct RootView: View {
       }
     }
     .task { await model.load() }
-    .onChange(of: scenePhase) { _, phase in
+    // Initially too: the app may be launched without being on screen.
+    .onChange(of: scenePhase, initial: true) { _, phase in
       model.setActive(phase == .active, isVisible: phase != .background)
     }
     #if os(macOS)

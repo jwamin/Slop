@@ -10,8 +10,8 @@ final class GameSession {
   static let maximumStepsPerFrame = 5
   /// Seconds the end screen ignores choices, so that play input cannot dismiss it.
   static let endInputDelay = 0.5
-  /// Seconds sound keeps playing after a match, so that the closing sounds are heard.
-  static let endAudioTail = 1.5
+  /// How long sound keeps playing after a match, so that the closing sounds are heard.
+  static let endAudioTail = Duration.seconds(1.5)
 
   private(set) var state: AppState
   var selection = MenuSelection()
@@ -19,6 +19,10 @@ final class GameSession {
 
   /// For unattended runs, where another app may take focus at any time.
   @ObservationIgnored var ignoresFocusLoss = false
+  /// Set for good by `halt()`.
+  @ObservationIgnored private(set) var isHalted = false
+  /// Silences the game a while after a match ends, whether or not frames are still drawn.
+  @ObservationIgnored private(set) var audioTail: Task<Void, Never>?
   /// The camera of the latest frame.
   @ObservationIgnored private(set) var camera: CameraPose
 
@@ -26,6 +30,9 @@ final class GameSession {
   @ObservationIgnored private var simulation: any Simulating
   @ObservationIgnored private let audio: any GameAudio
   @ObservationIgnored private let makeSeed: () -> UInt64
+  @ObservationIgnored private let audioTailDuration: Duration
+  /// Runs work once the current frame callback has returned.
+  @ObservationIgnored private let afterFrame: (@escaping @MainActor () -> Void) -> Void
 
   @ObservationIgnored private var accumulator = FixedStepAccumulator(
     step: Conventions.tickDuration, maximumSteps: GameSession.maximumStepsPerFrame)
@@ -39,18 +46,24 @@ final class GameSession {
   @ObservationIgnored private var endedAge = 0.0
   @ObservationIgnored private var isCaptureRequested = false
   @ObservationIgnored private var isAudioPaused = false
+  @ObservationIgnored private var isAudioTailOver = false
+  @ObservationIgnored private var isAdvancing = false
   @ObservationIgnored private var pointerLock: PointerLock
 
   var snapshot: WorldSnapshot { simulation.snapshot }
 
   init(
     input: any InputSource, simulation: any Simulating, audio: any GameAudio,
-    makeSeed: @escaping () -> UInt64 = { .random(in: .min ... .max) }
+    makeSeed: @escaping () -> UInt64 = { .random(in: .min ... .max) },
+    audioTailDuration: Duration = GameSession.endAudioTail,
+    afterFrame: @escaping (@escaping @MainActor () -> Void) -> Void = { work in Task { work() } }
   ) {
     self.input = input
     self.simulation = simulation
     self.audio = audio
     self.makeSeed = makeSeed
+    self.audioTailDuration = audioTailDuration
+    self.afterFrame = afterFrame
     let state = AppState(isSupported: true, devices: input.devices)
     self.state = state
     shownScreen = state.screen
@@ -80,8 +93,23 @@ final class GameSession {
     send(.focusLost)
   }
 
+  /// Ends the session for good, when its frames can no longer be drawn: the pointer is
+  /// released, sound stops and nothing advances.
+  func halt() {
+    guard !isHalted else { return }
+    isHalted = true
+    input.onDevicesChanged = nil
+    input.onPointerLockChanged = nil
+    audioTail?.cancel()
+    syncPointerCapture()
+    syncAudio()
+  }
+
   /// Reads input, runs the ticks that are due and describes the frame to draw.
   func advance(deltaTime: Double) -> RenderFrame {
+    guard !isHalted else { return makeFrame() }
+    isAdvancing = true
+    defer { isAdvancing = false }
     let duration = min(max(deltaTime, 0), 0.25)
     // Polled on every screen, so that nothing builds up for later.
     let polled = input.poll(deltaTime: min(duration, 0.1))
@@ -189,6 +217,7 @@ final class GameSession {
   // MARK: - State
 
   private func send(_ event: AppEvent) {
+    guard !isHalted else { return }
     var next = state
     let effect = next.handle(event)
     let oldScreen = state.screen
@@ -199,9 +228,12 @@ final class GameSession {
       startNewMatch()
     }
     if state.screen != oldScreen {
+      audioTail?.cancel()
       switch state.screen {
       case .playing: pending = InputFrame()
-      case .ended: endedAge = 0
+      case .ended:
+        endedAge = 0
+        startAudioTail()
       default: break
       }
     }
@@ -219,18 +251,50 @@ final class GameSession {
 
   /// Makes pointer capture and sound agree with the screen.
   private func syncOutputs() {
-    let isPlaying = state.screen == .playing
-    if isPlaying != isCaptureRequested {
-      isCaptureRequested = isPlaying
-      input.setPointerCaptured(isPlaying)
+    if isAdvancing {
+      // Capturing moves the cursor, and on iPad may replace the root view controller.
+      if wantsPointerCapture != isCaptureRequested {
+        afterFrame { [weak self] in
+          self?.syncPointerCapture()
+        }
+      }
+    } else {
+      syncPointerCapture()
     }
-    var isAudible = isPlaying
+    syncAudio()
+  }
+
+  private var wantsPointerCapture: Bool {
+    state.screen == .playing && !isHalted
+  }
+
+  /// Reads the screen when it runs, so a late call cannot capture for a screen since left.
+  private func syncPointerCapture() {
+    let isWanted = wantsPointerCapture
+    guard isWanted != isCaptureRequested else { return }
+    isCaptureRequested = isWanted
+    input.setPointerCaptured(isWanted)
+  }
+
+  private func syncAudio() {
+    var isAudible = state.screen == .playing
     if case .ended = state.screen {
-      isAudible = endedAge < Self.endAudioTail
+      isAudible = !isAudioTailOver
     }
+    isAudible = isAudible && !isHalted
     if isAudible == isAudioPaused {
       isAudioPaused = !isAudible
       audio.setPaused(isAudioPaused)
+    }
+  }
+
+  private func startAudioTail() {
+    isAudioTailOver = false
+    audioTail = Task { [weak self, audioTailDuration] in
+      try? await Task.sleep(for: audioTailDuration)
+      guard !Task.isCancelled, let self else { return }
+      isAudioTailOver = true
+      syncAudio()
     }
   }
 
