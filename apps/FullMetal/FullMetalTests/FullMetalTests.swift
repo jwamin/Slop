@@ -1,36 +1,19 @@
-//
-//  FullMetalTests.swift
-//  FullMetalTests
-//
-//
+import FMCore
+import FMRender
+import Metal
+import Testing
 
-import XCTest
-
-final class FullMetalTests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-        // XCTest Documentation
-        // https://developer.apple.com/documentation/xctest
-    }
-
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        measure {
-            // Put the code you want to measure the time of here.
-        }
-    }
-
+/// Hosted in the app, so the default library is the app's compiled shaders.
+struct AppLinkTests {
+  @Test func appShaderLibraryLoads() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice())
+    let library = try #require(device.makeDefaultLibrary())
+    let level = LevelData(
+      terrain: Heightfield(
+        origin: .zero, cellSize: 1, columns: 2, rows: 2, heights: [0, 0, 0, 0]),
+      waterLevel: -1, playerSpawn: SpawnPoint(position: .zero))
+    let world = WorldData(level: level, scene: SceneData(sky: .clearDay, water: .gentleSurf))
+    let resources = RendererResources(device: device, library: library, world: world)
+    #expect(resources.world.level.waterLevel == -1)
+  }
 }
