@@ -343,6 +343,8 @@ enum RingBuilding {
         let p2 = vaultPoint(b, u)
         let p3 = vaultPoint(a, u)
         scene[.glass].quad(p0, p1, p2, p3, outward: SIMD3(0, 1, 0))
+        // Seen from inside the hall too, so it has its own underside.
+        scene[.glass].quad(p0, p1, p2, p3, outward: SIMD3(0, -1, 0))
         if j == 0 { scene[.steel].tube(from: p0, to: p1 + (p1 - p0) * 3, radius: 0.05, sides: 6) }
       }
       // Shots stop at the glass: one tilted box per strip.
