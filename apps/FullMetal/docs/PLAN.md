@@ -296,5 +296,14 @@ After T7 (merged; a full live match and manual play on the Mac are still unverif
 - iPhone will stay at 60 Hz without `CADisableMinimumFrameDurationOnPhone` in `Info.plist` (M4 milestone).
 - Decide before release: iOS build warns that all interface orientations must be supported unless the app requires full screen.
 
+After T8 (merged; verified offscreen on the Mac only):
+- Open decision: temporal upscaling is the default (`FMCore/Rendering.swift`) but costs more GPU time than native with today's shading (about 1.5 to 2.4 ms native against 2.9 to 3.4 ms upscaled at 1080p). It gives smoother edges. At 3456 wide it misses the 8.3 ms budget for 120 fps in the views measured; 60 fps holds.
+- Every new drawable size builds a scaler on the main thread (about 52 ms), so dragging a window edge stutters. Draw without the scaler until the size settles.
+- GPU validation: the command buffer is renewed on resize to avoid an Apple validation-layer crash; keep that.
+- The scaler creation failure path has no test.
+- Autoplay screenshots render natively; its benchmark now measures upscaled rendering, so earlier timings do not compare.
+- Debug toggle: `-FMUpscaling native|temporal`, read at launch.
+
 For T9 (needs hardware):
+- Check the scaler's colour, depth and motion texture usage requirements on iOS.
 - Whether a MacBook trackpad appears as a `GCMouse`; mouse Y direction; controllers under the Mac sandbox; iPad pointer lock.
