@@ -1,0 +1,9 @@
+.DS_Store
+DerivedData/
+build/
+.build/
+xcuserdata/
+*.xcuserstate
+Config/Local.xcconfig
+*.gputrace
+.claude/settings.local.json
