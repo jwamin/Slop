@@ -1,0 +1,67 @@
+/// A kind of input device.
+public enum InputDeviceKind: Sendable, Equatable, CaseIterable {
+  case gamepad
+  case keyboard
+  case mouse
+}
+
+/// Which way the player is playing, for button prompts.
+public enum ControlScheme: Sendable, Equatable {
+  case gamepad
+  case keyboardMouse
+}
+
+/// The input devices currently connected. Touch never counts.
+public struct InputDevices: Sendable, Equatable {
+  /// An extended gamepad is connected.
+  public var hasGamepad: Bool
+  /// A hardware keyboard is connected.
+  public var hasKeyboard: Bool
+  /// A mouse or trackpad is connected.
+  public var hasMouse: Bool
+  /// The scheme used most recently.
+  public var activeScheme: ControlScheme
+
+  /// Creates a device state; the default is nothing connected.
+  public init(
+    hasGamepad: Bool = false, hasKeyboard: Bool = false, hasMouse: Bool = false,
+    activeScheme: ControlScheme = .gamepad
+  ) {
+    self.hasGamepad = hasGamepad
+    self.hasKeyboard = hasKeyboard
+    self.hasMouse = hasMouse
+    self.activeScheme = activeScheme
+  }
+
+  /// A gamepad, or both keyboard and mouse.
+  public var isPlayable: Bool {
+    hasGamepad || (hasKeyboard && hasMouse)
+  }
+
+  /// Devices that would make the game playable. Empty when it already is.
+  /// A gamepad alone is enough; keyboard and mouse are needed together.
+  public var missing: [InputDeviceKind] {
+    guard !isPlayable else { return [] }
+    var kinds: [InputDeviceKind] = [.gamepad]
+    if !hasKeyboard { kinds.append(.keyboard) }
+    if !hasMouse { kinds.append(.mouse) }
+    return kinds
+  }
+}
+
+/// A source of input, implemented by FMInput and by test fakes.
+@MainActor
+public protocol InputSource: AnyObject {
+  /// The devices connected now.
+  var devices: InputDevices { get }
+  /// Called on the main actor whenever `devices` changes.
+  var onDevicesChanged: ((InputDevices) -> Void)? { get set }
+
+  /// Returns the input since the previous call and consumes it.
+  ///
+  /// - Parameter deltaTime: Seconds since the previous call, used for stick look rates.
+  func poll(deltaTime: Double) -> InputFrame
+
+  /// Asks to hide and lock the pointer during play. The system may refuse.
+  func setPointerCaptured(_ captured: Bool)
+}
