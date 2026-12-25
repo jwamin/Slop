@@ -70,6 +70,20 @@ extension simd_float4x4 {
     self.init(diagonal: SIMD4(s, 1))
   }
 
+  /// The sub-pixel jitter to multiply onto a view-projection matrix:
+  /// `jittered = projectionJitter(...) * viewProjection`.
+  ///
+  /// - Parameters:
+  ///   - pixels: `FMFrameUniforms.jitter`: the sample point's offset from the pixel centre,
+  ///     x right and y down. The image moves the opposite way.
+  ///   - renderSize: Render target size in pixels.
+  public static func projectionJitter(
+    pixels: SIMD2<Float>, renderSize: SIMD2<Float>
+  ) -> simd_float4x4 {
+    simd_float4x4(
+      translation: SIMD3(-2 * pixels.x / renderSize.x, 2 * pixels.y / renderSize.y, 0))
+  }
+
   /// A right-handed perspective projection with reverse-Z and an infinite far plane.
   ///
   /// - Parameters:

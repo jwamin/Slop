@@ -17,8 +17,10 @@ public struct InputFrame: Sendable, Equatable {
   /// Look delta `(yaw, pitch)` in radians: positive turns left and looks up.
   /// Stick rates are already multiplied by the frame's duration.
   public var look: SIMD2<Float>
-  /// Fire is held, or was pressed and released since the previous frame.
-  public var fire: Bool
+  /// Fire is down now.
+  public var fireHeld: Bool
+  /// Fire was pressed since the previous frame, even if already released.
+  public var firePressed: Bool
   /// Reload was pressed.
   public var reload: Bool
   /// Sprint is held.
@@ -30,23 +32,31 @@ public struct InputFrame: Sendable, Equatable {
 
   /// Creates a frame; the defaults mean "no input".
   public init(
-    move: SIMD2<Float> = .zero, look: SIMD2<Float> = .zero, fire: Bool = false,
-    reload: Bool = false, sprint: Bool = false, pause: Bool = false, menu: [MenuCommand] = []
+    move: SIMD2<Float> = .zero, look: SIMD2<Float> = .zero,
+    fireHeld: Bool = false, firePressed: Bool = false, reload: Bool = false,
+    sprint: Bool = false, pause: Bool = false, menu: [MenuCommand] = []
   ) {
     self.move = move
     self.look = look
-    self.fire = fire
+    self.fireHeld = fireHeld
+    self.firePressed = firePressed
     self.reload = reload
     self.sprint = sprint
     self.pause = pause
     self.menu = menu
   }
 
+  /// Whether the weapon should try to fire.
+  public var fire: Bool {
+    fireHeld || firePressed
+  }
+
   /// Folds a later frame into this one, for frames that arrive between simulation ticks.
   public mutating func merge(_ newer: InputFrame) {
     move = newer.move
     look += newer.look
-    fire = fire || newer.fire
+    fireHeld = newer.fireHeld
+    firePressed = firePressed || newer.firePressed
     reload = reload || newer.reload
     sprint = newer.sprint
     pause = pause || newer.pause
@@ -56,6 +66,7 @@ public struct InputFrame: Sendable, Equatable {
   /// Clears what must act only once. Call after a simulation tick has used the frame.
   public mutating func consumeTransients() {
     look = .zero
+    firePressed = false
     reload = false
     pause = false
     menu = []

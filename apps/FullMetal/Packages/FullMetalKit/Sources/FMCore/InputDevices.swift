@@ -49,12 +49,22 @@ public struct InputDevices: Sendable, Equatable {
   }
 }
 
+/// Whether mouse movement is captured for looking.
+public enum PointerLock: Sendable, Equatable {
+  /// Capture is not requested.
+  case released
+  /// Capture is requested and in effect.
+  case locked
+  /// Capture is requested but not in effect: the system refused it or took it away.
+  case unavailable
+}
+
 /// A source of input, implemented by FMInput and by test fakes.
 @MainActor
 public protocol InputSource: AnyObject {
   /// The devices connected now.
   var devices: InputDevices { get }
-  /// Called on the main actor whenever `devices` changes.
+  /// Called on the main actor whenever `devices` changes, including `activeScheme`.
   var onDevicesChanged: ((InputDevices) -> Void)? { get set }
 
   /// Returns the input since the previous call and consumes it.
@@ -64,4 +74,12 @@ public protocol InputSource: AnyObject {
 
   /// Asks to hide and lock the pointer during play. The system may refuse.
   func setPointerCaptured(_ captured: Bool)
+
+  /// The result of the latest capture request.
+  var pointerLock: PointerLock { get }
+  /// Called on the main actor whenever `pointerLock` changes.
+  ///
+  /// The app sends `AppEvent.pointerLockLost` only for a change from `locked` to
+  /// `unavailable`. A refusal that never locked must not pause, or play could never resume.
+  var onPointerLockChanged: ((PointerLock) -> Void)? { get set }
 }

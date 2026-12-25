@@ -60,6 +60,22 @@ public struct Heightfield: Sendable, Equatable {
     return h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv)
   }
 
+  /// Unit upward normal of the triangle under `(x, z)`; points outside use the nearest edge.
+  public func normal(x: Float, z: Float) -> SIMD3<Float> {
+    let u = min(max((x - origin.x) / cellSize, 0), Float(columns - 1))
+    let v = min(max((z - origin.y) / cellSize, 0), Float(rows - 1))
+    let column = min(Int(u), columns - 2)
+    let row = min(Int(v), rows - 2)
+    let upper = u - Float(column) + v - Float(row) > 1
+    let p10 = position(column: column + 1, row: row)
+    let p01 = position(column: column, row: row + 1)
+    let corner = position(column: column + (upper ? 1 : 0), row: row + (upper ? 1 : 0))
+    // Edge order is reversed in the upper triangle to keep the normal pointing up.
+    let first = upper ? p10 - corner : p01 - corner
+    let second = upper ? p01 - corner : p10 - corner
+    return simd_normalize(simd_cross(first, second))
+  }
+
   /// Counter-clockwise (seen from above) triangle indices into `heights`.
   public func triangleIndices() -> [UInt32] {
     var indices: [UInt32] = []

@@ -1,6 +1,7 @@
 import FMCore
 import FMShaderTypes
 import Testing
+import simd
 
 struct HeightfieldTests {
   // A single cell with one raised corner, so the two triangles differ.
@@ -14,6 +15,13 @@ struct HeightfieldTests {
     #expect(field.height(x: 11.5, z: 21.5) == 2)
     #expect(field.height(x: 100, z: 100) == 4)
     #expect(field.height(x: -100, z: -100) == 0)
+  }
+
+  @Test func normalsFollowTheTriangles() {
+    #expect(field.normal(x: 10.5, z: 20.5) == SIMD3(0, 1, 0))
+    let slope = field.normal(x: 11.8, z: 21.8)
+    #expect(slope.x < 0 && slope.z < 0 && slope.y > 0)
+    #expect(abs(simd_dot(slope, SIMD3(-2, 1, -2) / 3) - 1) < 1e-5)
   }
 
   @Test func trianglesFaceUp() {
@@ -45,12 +53,28 @@ struct InputTests {
 
   @Test func mergedLookIsUsedOnce() {
     var pending = InputFrame(look: SIMD2(1, 0), reload: true)
-    pending.merge(InputFrame(move: SIMD2(0, 1), look: SIMD2(1, 2), fire: true))
+    pending.merge(InputFrame(move: SIMD2(0, 1), look: SIMD2(1, 2), fireHeld: true))
     #expect(pending.look == SIMD2(2, 2))
     #expect(pending.reload && pending.fire)
     pending.consumeTransients()
     #expect(pending.look == .zero && !pending.reload)
     #expect(pending.move == SIMD2(0, 1) && pending.fire)
+  }
+
+  @Test func shortPressFiresOnceThenReleases() {
+    var pending = InputFrame(fireHeld: false, firePressed: true)
+    pending.merge(InputFrame())
+    #expect(pending.fire)
+    pending.consumeTransients()
+    #expect(!pending.fire)
+  }
+
+  @Test func heldFireStaysUntilReleased() {
+    var pending = InputFrame(fireHeld: true, firePressed: true, sprint: true)
+    pending.consumeTransients()
+    #expect(pending.fire && pending.sprint)
+    pending.merge(InputFrame())
+    #expect(!pending.fire && !pending.sprint)
   }
 }
 
@@ -83,6 +107,65 @@ struct AppStateTests {
     _ = state.handle(.focusLost)
     _ = state.handle(.menu(.quitToTitle))
     #expect(state.screen == .title)
+  }
+}
+
+struct ActiveSchemeTests {
+  private func playing(_ devices: InputDevices) -> AppState {
+    var state = AppState(isSupported: true, devices: devices)
+    _ = state.handle(.menu(.start))
+    return state
+  }
+
+  private let all = InputDevices(hasGamepad: true, hasKeyboard: true, hasMouse: true)
+
+  @Test func losingThePadInUsePausesDespiteKeyboardAndMouse() {
+    var state = playing(all)
+    _ = state.handle(
+      .devicesChanged(
+        InputDevices(hasKeyboard: true, hasMouse: true, activeScheme: .keyboardMouse)))
+    #expect(state.screen == .paused)
+    _ = state.handle(.menu(.resume))
+    #expect(state.screen == .playing)
+  }
+
+  @Test func losingKeyboardOrMouseInUsePausesDespitePad() {
+    var devices = all
+    devices.activeScheme = .keyboardMouse
+    for lost in [\InputDevices.hasKeyboard, \InputDevices.hasMouse] {
+      var state = playing(devices)
+      var after = devices
+      after[keyPath: lost] = false
+      _ = state.handle(.devicesChanged(after))
+      #expect(state.screen == .paused)
+    }
+  }
+
+  @Test func losingUnusedDevicesDoesNotPause() {
+    var state = playing(all)
+    _ = state.handle(.devicesChanged(InputDevices(hasGamepad: true)))
+    #expect(state.screen == .playing)
+    _ = state.handle(.pointerLockLost)
+    #expect(state.screen == .playing)
+  }
+
+  @Test func losingThePointerLockPausesMouseLook() {
+    var devices = all
+    devices.activeScheme = .keyboardMouse
+    var state = playing(devices)
+    _ = state.handle(.pointerLockLost)
+    #expect(state.screen == .paused)
+  }
+}
+
+struct JitterTests {
+  @Test func jitterMovesTheImageAgainstTheSampleOffset() {
+    let matrix = simd_float4x4.projectionJitter(
+      pixels: SIMD2(0.5, 0.25), renderSize: SIMD2(100, 50))
+    let clip = matrix * SIMD4(0, 0, 0, 2)
+    // Image moves 0.5 px left and 0.25 px up (NDC y is up).
+    #expect(abs(clip.x / clip.w - -0.01) < 1e-7)
+    #expect(abs(clip.y / clip.w - 0.01) < 1e-7)
   }
 }
 

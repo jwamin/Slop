@@ -38,7 +38,10 @@ extension FMWaterParameters {
     self.wetSandHeight = wetSandHeight
   }
 
-  /// Small waves rolling towards +z.
+  /// Small waves rolling towards +z, for a shore with the sea on its -z (north) side.
+  ///
+  /// The waves are plane waves, so a level using these puts its playable beach that way
+  /// round. A level with another coastline sets its own wave directions, towards land.
   public static var gentleSurf: FMWaterParameters {
     FMWaterParameters(
       waves: [

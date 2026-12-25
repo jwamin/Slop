@@ -35,6 +35,8 @@ public enum ModelKind: Sendable, Hashable, CaseIterable {
   /// Origin at the feet, facing -z, sized by `ActorMetrics`.
   case enemy
   /// In view space: origin at the eye, barrel towards -z, placed to the lower right.
+  /// The renderer uses `model = inverse(view) * part` and
+  /// `previousModel = inverse(previousView) * previousPart`, so it keeps still on screen.
   case weapon
   /// Centred on the hit point, +y along the surface normal.
   case impact

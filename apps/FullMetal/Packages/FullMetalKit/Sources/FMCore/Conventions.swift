@@ -14,6 +14,21 @@
 /// - Matrices: column-major, `clip = projection * view * model * position`.
 /// - Texture coordinates: origin top-left.
 /// - Colours: linear.
+///
+/// Collision in M1:
+/// - Actors stand only on terrain: feet y is `Heightfield.height(x:z:)`. They never stand on
+///   colliders, so every floor (indoors too) is terrain. Floor meshes drawn over it lie
+///   flush and have no collider.
+/// - Actors are vertical cylinders (`ActorMetrics` radius and height). A collider blocks
+///   movement if it overlaps the actor's height, from 0.05 m above the feet to the top of
+///   the actor. There is no stepping up.
+/// - Colliders wholly above that range (lintels, roofs) do not block movement. All
+///   colliders block shots.
+/// - A doorway is a gap between colliders at least 1.2 m wide with nothing lower than
+///   2.2 m above the floor.
+/// - Actors cannot move uphill onto ground steeper than `ActorMetrics.maximumWalkableSlope`.
+/// - Actors stay inside the heightfield, at least their radius from its edges. Every border
+///   sample lies deeper than `maximumWadeDepth` under water.
 public enum Conventions {
   /// Largest absolute camera pitch.
   public static let maximumPitch: Float = 89 * .pi / 180
@@ -31,6 +46,10 @@ public enum ActorMetrics {
   public static let playerEyeHeight: Float = 1.65
   /// Collision radius of the player.
   public static let playerRadius: Float = 0.35
+  /// Height of the player's collision cylinder.
+  public static let playerHeight: Float = 1.8
+  /// Steepest ground an actor can climb, as an angle from horizontal.
+  public static let maximumWalkableSlope: Float = 40 * .pi / 180
   /// Collision radius of an enemy.
   public static let enemyRadius: Float = 0.5
   /// Height of an enemy from feet to top.

@@ -103,7 +103,10 @@ public struct EnemyState: Sendable, Equatable, Identifiable {
   }
 }
 
-/// A short-lived mark where a shot hit. The simulation removes it when it expires.
+/// A short-lived mark where a shot hit the level (terrain or a collider).
+///
+/// Shots that hit an enemy create none: they show through `EnemyState.secondsSinceHit` and
+/// `GameEvent.enemyHit`. The simulation removes impacts when they expire.
 public struct ImpactState: Sendable, Equatable, Identifiable {
   public var id: EntityID
   public var position: SIMD3<Float>

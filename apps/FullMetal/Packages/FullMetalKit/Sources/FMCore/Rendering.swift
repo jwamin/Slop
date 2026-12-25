@@ -103,6 +103,9 @@ public struct RenderFrame: Sendable {
   /// latest tick plus the look input not yet simulated.
   public var camera: CameraPose
   /// Seconds for water and sky animation. Does not advance while paused.
+  ///
+  /// `FMFrameUniforms.deltaTime` is the change in this value since the previously rendered
+  /// frame: 0 while paused and on the first frame.
   public var time: Double
   public var settings: RenderSettings
 

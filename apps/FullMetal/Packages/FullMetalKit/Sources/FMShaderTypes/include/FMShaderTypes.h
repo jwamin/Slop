@@ -25,7 +25,7 @@ enum {
 // Texture argument-table indices.
 enum {
   FMTextureIndexColor = 0,   // HDR scene colour
-  FMTextureIndexDepth = 1,   // reverse-Z depth
+  FMTextureIndexDepth = 1,   // reverse-Z depth; 0 is sky, see FMFrameUniforms
   FMTextureIndexMotion = 2,  // previousUV - currentUV, computed without jitter
   FMTextureIndexAux = 3,     // free for data private to one pass
 };
@@ -104,6 +104,16 @@ typedef struct {
   unsigned int rows;     // samples along +z; heights[row * columns + column]
 } FMTerrainParameters;
 
+// Jitter: `jitter` is the offset of this frame's sample point from the pixel centre, in render
+// pixels, x right and y down, each within -0.5...0.5. Zero when not upscaling. In clip space
+//   clip.x += -2 * jitter.x / renderSize.x * clip.w
+//   clip.y +=  2 * jitter.y / renderSize.y * clip.w
+// MetalFX: jitterOffsetX = jitter.x, jitterOffsetY = jitter.y, motionVectorScaleX/Y =
+// renderSize.x/y, depthReversed = true. The header asks for "the subpixel sampling coordinate";
+// the sign still has to be confirmed by a convergence test on real output.
+//
+// Sky: depth 0 is infinitely far, so unprojecting it gives w = 0. Treat the xyz as a direction
+// (normalise, do not divide by w), and reproject it with w = 0 for its motion vector.
 typedef struct {
   simd_float4x4 view;
   simd_float4x4 projection;              // reverse-Z, unjittered
@@ -115,9 +125,9 @@ typedef struct {
   simd_float3 cameraPosition;
   simd_float2 renderSize;  // pixels
   simd_float2 outputSize;  // pixels
-  simd_float2 jitter;      // pixels of renderSize
+  simd_float2 jitter;      // see above
   float time;              // seconds, drives water and sky animation
-  float deltaTime;         // seconds since the previous rendered frame
+  float deltaTime;         // change in time since the previous frame; 0 when paused or first
   float exposure;
   float waterLevel;  // world y of the still water surface
   unsigned int pointLightCount;

@@ -9,7 +9,7 @@ public enum GameEvent: Sendable, Equatable {
   case dryFired(position: SIMD3<Float>)
   case reloadStarted(position: SIMD3<Float>)
   case reloadFinished(position: SIMD3<Float>)
-  /// A shot hit the level.
+  /// A shot hit the level. Never sent for enemy hits; see `enemyHit`.
   case impact(position: SIMD3<Float>, normal: SIMD3<Float>, surface: Surface)
   case enemySpawned(id: EntityID, position: SIMD3<Float>)
   case enemyHit(id: EntityID, position: SIMD3<Float>)

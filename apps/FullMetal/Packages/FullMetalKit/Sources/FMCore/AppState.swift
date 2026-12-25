@@ -5,7 +5,9 @@ public enum AppScreen: Sendable, Equatable {
   case connectInput
   case title
   case playing
+  /// Show `AppState.devices.missing`; resume and restart are ignored while it is not empty.
   case paused
+  /// Show `AppState.devices.missing`; restart is ignored while it is not empty.
   case ended(won: Bool)
 }
 
@@ -25,6 +27,8 @@ public enum AppEvent: Sendable, Equatable {
   case pauseRequested
   /// The window or scene lost focus.
   case focusLost
+  /// The pointer was locked and no longer is, although still wanted.
+  case pointerLockLost
   case matchEnded(won: Bool)
 }
 
@@ -51,7 +55,9 @@ public struct AppState: Sendable, Equatable {
 
   /// Applies an event and returns any work to do. Events that do not apply are ignored.
   public mutating func handle(_ event: AppEvent) -> AppEffect? {
+    var lostActiveDevices = false
     if case .devicesChanged(let new) = event {
+      lostActiveDevices = !new.isPlayable || new.lostDevices(of: devices.activeScheme, in: devices)
       devices = new
     }
     guard screen != .unsupported else { return nil }
@@ -61,9 +67,11 @@ public struct AppState: Sendable, Equatable {
       screen = .title
     case (.title, .devicesChanged) where !devices.isPlayable:
       screen = .connectInput
-    case (.playing, .devicesChanged) where !devices.isPlayable:
+    case (.playing, .devicesChanged) where lostActiveDevices:
       screen = .paused
     case (.playing, .pauseRequested), (.playing, .focusLost):
+      screen = .paused
+    case (.playing, .pointerLockLost) where devices.activeScheme == .keyboardMouse:
       screen = .paused
     case (.paused, .pauseRequested) where devices.isPlayable:
       screen = .playing
@@ -81,5 +89,17 @@ public struct AppState: Sendable, Equatable {
       break
     }
     return nil
+  }
+}
+
+extension InputDevices {
+  /// Whether a device that `scheme` used in `previous` is gone now.
+  fileprivate func lostDevices(of scheme: ControlScheme, in previous: InputDevices) -> Bool {
+    switch scheme {
+    case .gamepad:
+      previous.hasGamepad && !hasGamepad
+    case .keyboardMouse:
+      (previous.hasKeyboard && !hasKeyboard) || (previous.hasMouse && !hasMouse)
+    }
   }
 }
