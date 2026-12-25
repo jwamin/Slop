@@ -51,18 +51,18 @@ final class AudioPlayback {
   private var pausedTotal = Duration.zero
   private var nextStartAttempt = 0.0
   private let engineStart: @Sendable (AVAudioEngine) throws -> Void
-  private let mailbox: AudioMailbox
+  /// Events waiting for the output to be able to play them.
+  private var waiting: [TimedEvent] = []
 
   /// Synthesises the sounds, builds the graph and starts the engine.
   ///
   /// `engineSetup` runs before the graph is built, so tests can select offline rendering. If it
   /// throws, nothing is built or started.
   init(
-    level: LevelData, mailbox: AudioMailbox,
+    level: LevelData,
     engineSetup: @Sendable (AVAudioEngine) throws -> Void,
     engineStart: @escaping @Sendable (AVAudioEngine) throws -> Void
   ) {
-    self.mailbox = mailbox
     self.engineStart = engineStart
     launch = clock.now
     surfPoints = level.surfPoints
@@ -120,16 +120,26 @@ final class AudioPlayback {
     }
   }
 
-  func update(listener: CameraPose, events: [GameEvent]) {
-    guard !isPaused else { return }
-    startIfNeeded()
-    guard engine.isRunning else { return }
+  /// Keeps events for the next `update` that finds the output running.
+  func enqueue(_ events: [TimedEvent]) {
+    waiting += events
+  }
+
+  func update(listener: CameraPose) {
+    if !isPaused {
+      startIfNeeded()
+    }
+    // Ages are judged after the start, which may have taken a long time.
+    let now = clock.now
+    waiting.removeAll { !$0.isWanted(at: now) }
+    guard !isPaused, engine.isRunning else { return }
     moveListener(to: listener)
     assignSurf(listener: listener.position)
     updateSurf()
-    for event in events {
-      play(SoundCue(event))
+    for timed in waiting {
+      play(SoundCue(timed.event))
     }
+    waiting = []
   }
 
   // MARK: - Playback
@@ -305,12 +315,9 @@ final class AudioPlayback {
     }
   }
 
-  /// Events that arrive while this blocks are dropped rather than played late.
   private func startEngine() throws {
-    mailbox.setReady(false)
     try activateSession()
     try engineStart(engine)
-    mailbox.setReady(true)
   }
 
   private func activateSession() throws {

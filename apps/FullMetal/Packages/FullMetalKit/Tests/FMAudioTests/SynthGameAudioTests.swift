@@ -1,5 +1,6 @@
 import AVFAudio
 import FMCore
+import Foundation
 import Synchronization
 import Testing
 
@@ -165,7 +166,9 @@ func eventRendersAudibly(event: GameEvent) throws {
   harness.audio.update(listener: listener, events: [.matchWon])
   _ = try harness.render(0.3)
   harness.audio.setPaused(true)
+  #expect(try !harness.isRunning)
   harness.audio.setPaused(false)
+  #expect(try harness.isRunning)
   #expect(peak(try harness.render(0.4).left) > 0.02)
 }
 
@@ -249,7 +252,7 @@ private final class Stall: Sendable {
 private func timeToPost(to audio: SynthGameAudio) -> Duration {
   ContinuousClock().measure {
     for _ in 0..<120 {
-      audio.update(listener: listener, events: [.matchWon])
+      audio.update(listener: listener, events: [.shotFired(position: .zero)])
     }
     audio.setPaused(true)
     audio.setPaused(false)
@@ -268,26 +271,75 @@ private func timeToPost(to audio: SynthGameAudio) -> Duration {
   try #require(stall.entered.wait(timeout: .now() + 20) == .success)
   #expect(timeToPost(to: audio) < .seconds(5))
 
+  // Long enough for everything posted so far to be stale.
+  Thread.sleep(forTimeInterval: 0.4)
   stall.release()
-  // Nothing posted during the stall is played late.
   let busy = try audio.withPlayback { $0.flatVoices.busyCount(at: $0.currentTime) }
   #expect(busy == 0)
   #expect(try audio.withPlayback { $0.engine.isRunning } == true)
 }
 
 @MainActor
-@Test func stalledRestartDoesNotBlockUpdate() throws {
+@Test func stalledRestartDropsStaleSoundsButNotTheMatchEnd() throws {
   let stall = Stall(armed: false)
   let harness = try Harness { try stall.start($0) }
   try harness.stopEngine()
   stall.arm()
-  harness.audio.update(listener: listener, events: [])
+  // The event that triggers the restart is itself stale by the time it finishes.
+  harness.audio.update(listener: listener, events: [.shotFired(position: .zero)])
   try #require(stall.entered.wait(timeout: .now() + 20) == .success)
+  harness.audio.update(listener: listener, events: [.matchWon])
   #expect(timeToPost(to: harness.audio) < .seconds(5))
 
+  Thread.sleep(forTimeInterval: 0.4)
   stall.release()
   #expect(try harness.isRunning)
-  #expect(try harness.busyFlatVoices == 0)
-  harness.audio.update(listener: listener, events: [.matchWon])
   #expect(try harness.busyFlatVoices == 1)
+  harness.audio.update(listener: listener, events: [.shotFired(position: .zero)])
+  #expect(try harness.busyFlatVoices == 2)
+}
+
+@MainActor
+@Test func pauseDuringStalledStartHoldsUntilResume() throws {
+  let stall = Stall(armed: true)
+  let audio = SynthGameAudio(level: level(), engineSetup: offline) { try stall.start($0) }
+  try #require(stall.entered.wait(timeout: .now() + 20) == .success)
+  audio.update(listener: listener, events: [.shotFired(position: .zero), .matchWon])
+  audio.setPaused(true)
+  Thread.sleep(forTimeInterval: 0.4)
+  stall.release()
+  #expect(try audio.withPlayback { $0.engine.isRunning } == false)
+  // Only the match end is still wanted.
+  #expect(try audio.withPlayback { $0.flatVoices.busyCount(at: $0.currentTime) } == 1)
+
+  audio.setPaused(false)
+  #expect(try audio.withPlayback { $0.engine.isRunning } == true)
+  let loudest = try audio.withPlayback { playback in
+    let buffer = try #require(
+      AVAudioPCMBuffer(pcmFormat: playback.engine.manualRenderingFormat, frameCapacity: 4_096))
+    var loudest: Float = 0
+    for _ in 0..<4 {
+      try #require(try playback.engine.renderOffline(4_096, to: buffer) == .success)
+      let channel = try #require(buffer.floatChannelData?[0])
+      loudest = max(loudest, peak(Array(UnsafeBufferPointer(start: channel, count: 4_096))))
+    }
+    return loudest
+  }
+  #expect(try #require(loudest) > 0.02)
+}
+
+@MainActor
+@Test func resumeEventAndPauseInOneDeliveryPlaysTheEvent() throws {
+  let harness = try Harness()
+  harness.audio.setPaused(true)
+  #expect(try !harness.isRunning)
+
+  harness.audio.renderer.queue.suspend()
+  harness.audio.setPaused(false)
+  harness.audio.update(listener: listener, events: [.shotFired(position: .zero)])
+  harness.audio.setPaused(true)
+  harness.audio.renderer.queue.resume()
+
+  #expect(try harness.busyFlatVoices == 1)
+  #expect(try !harness.isRunning)
 }

@@ -5,7 +5,8 @@ import FMCore
 ///
 /// Weapon, reload, death and announcement sounds play centred; the rest are placed in the
 /// world. No call here waits for the audio system: the sounds are made and the output started
-/// in the background, and the game is silent until that finishes. If the output cannot start,
+/// in the background, and the game is silent until that finishes. Sounds that could not be
+/// played within a quarter of a second are dropped, except for death and the match's end. If the output cannot start,
 /// the game stays silent and it is retried later. On iOS this configures the shared audio
 /// session as ambient. Only audio output is used, never input.
 @MainActor
@@ -13,7 +14,7 @@ public final class SynthGameAudio: GameAudio {
   static let worldVoiceCount = AudioPlayback.worldVoiceCount
   static let flatVoiceCount = AudioPlayback.flatVoiceCount
 
-  private let renderer = AudioRenderer()
+  let renderer = AudioRenderer()
   private let mailbox = AudioMailbox()
 
   /// Begins creating the sounds and starting the audio output, and returns at once.
@@ -30,10 +31,10 @@ public final class SynthGameAudio: GameAudio {
     engineSetup: @escaping @Sendable (AVAudioEngine) throws -> Void,
     engineStart: @escaping @Sendable (AVAudioEngine) throws -> Void = { try $0.start() }
   ) {
-    renderer.queue.async { [renderer, mailbox] in
+    renderer.queue.async { [renderer] in
       renderer.assumeIsolated {
         $0.playback = AudioPlayback(
-          level: level, mailbox: mailbox, engineSetup: engineSetup, engineStart: engineStart)
+          level: level, engineSetup: engineSetup, engineStart: engineStart)
       }
     }
   }

@@ -14,12 +14,13 @@ actor AudioRenderer {
 
   func deliver(_ delivery: AudioMailbox.Delivery) {
     guard let playback else { return }
-    // Events posted before a pause play before it; those after a resume play after it.
-    if !delivery.isPaused {
+    playback.enqueue(delivery.events)
+    // A resume followed by another pause still has to play what came between them.
+    if !delivery.isPaused || (delivery.didResume && delivery.listener != nil) {
       playback.setPaused(false)
     }
     if let listener = delivery.listener {
-      playback.update(listener: listener, events: delivery.events)
+      playback.update(listener: listener)
     }
     if delivery.isPaused {
       playback.setPaused(true)
@@ -33,18 +34,19 @@ actor AudioRenderer {
 final class AudioMailbox: Sendable {
   struct Delivery: Sendable {
     var isPaused = false
+    /// True if a pause was lifted since the last delivery.
+    var didResume = false
     /// The latest listener, or `nil` if there was no update.
     var listener: CameraPose?
-    var events: [GameEvent] = []
+    var events: [TimedEvent] = []
   }
 
   private struct State {
     var next = Delivery()
-    var isReady = false
     var isScheduled = false
   }
 
-  /// The most events kept for one delivery; the oldest are dropped first.
+  /// The most droppable events kept for one delivery; the oldest are dropped first.
   static let eventLimit = 64
 
   private let state = Mutex(State())
@@ -52,21 +54,27 @@ final class AudioMailbox: Sendable {
   /// Returns true if the caller must schedule a delivery.
   func post(paused: Bool) -> Bool {
     state.withLock { state in
+      if state.next.isPaused && !paused {
+        state.next.didResume = true
+      }
       state.next.isPaused = paused
       return Self.schedule(&state)
     }
   }
 
-  /// Returns true if the caller must schedule a delivery. Events are dropped while the output
-  /// is not ready.
+  /// Returns true if the caller must schedule a delivery. While paused, only events that
+  /// must play are kept, for the delivery that follows the resume.
   func post(listener: CameraPose, events: [GameEvent]) -> Bool {
-    state.withLock { state in
-      guard !state.next.isPaused else { return false }
-      state.next.listener = listener
-      if state.isReady {
-        state.next.events += events
-        state.next.events.removeFirst(max(state.next.events.count - Self.eventLimit, 0))
+    let now = ContinuousClock.now
+    let timed = events.map { TimedEvent(event: $0, posted: now) }
+    return state.withLock { state in
+      guard !state.next.isPaused else {
+        state.next.events += timed.filter(\.mustPlay)
+        return false
       }
+      state.next.listener = listener
+      state.next.events += timed
+      Self.trim(&state.next.events, at: now)
       return Self.schedule(&state)
     }
   }
@@ -80,12 +88,14 @@ final class AudioMailbox: Sendable {
     }
   }
 
-  func setReady(_ ready: Bool) {
-    state.withLock { state in
-      state.isReady = ready
-      if !ready {
-        state.next.events = []
-      }
+  /// Bounds what a stalled renderer collects.
+  private static func trim(_ events: inout [TimedEvent], at now: ContinuousClock.Instant) {
+    events.removeAll { !$0.isWanted(at: now) }
+    var excess = events.count { !$0.mustPlay } - eventLimit
+    events.removeAll { event in
+      guard excess > 0, !event.mustPlay else { return false }
+      excess -= 1
+      return true
     }
   }
 
