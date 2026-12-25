@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Centres a menu, choosing a layout that fits the window and scrolling as a last resort.
 struct MenuScaffold<Tall: View, Short: View>: View {
-  /// The selected button, kept in view when scrolling.
-  var focus: MenuAction?
+  /// The selected button or control row, kept in view when scrolling.
+  var focus: AnyHashable?
   /// The stacked layout.
   @ViewBuilder let tall: () -> Tall
   /// The side-by-side layout for short windows. Not used at accessibility text sizes.

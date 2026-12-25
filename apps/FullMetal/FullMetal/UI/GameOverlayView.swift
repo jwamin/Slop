@@ -34,14 +34,16 @@ struct GameOverlayView: View {
       .environment(\.interfaceScale, InterfaceScale(window: proxy.size))
     }
     .animation(reduceMotion ? nil : .easeOut(duration: Motion.quick), value: screen)
-    .onChange(of: selectedTitle) { _, title in
-      if let title {
-        AccessibilityNotification.Announcement(title).post()
+    .onChange(of: spoken) { old, new in
+      // One message, so a reconnect does not cut itself off.
+      if let message = Announcement.message(from: old, to: new, devices: devices) {
+        AccessibilityNotification.Announcement(message).post()
       }
     }
-    .onChange(of: devices.missing) {
-      AccessibilityNotification.Announcement(Announcement.devices(devices)).post()
-    }
+  }
+
+  private var spoken: Announcement.State {
+    Announcement.State(missing: devices.missing, selected: selectedTitle)
   }
 
   private var selectedTitle: String? {

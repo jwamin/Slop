@@ -1,6 +1,10 @@
 import FMCore
 import Foundation
 
+#if canImport(UIKit)
+  import UIKit
+#endif
+
 /// One button of a menu screen.
 struct MenuItem: Equatable, Identifiable {
   let action: MenuAction
@@ -37,13 +41,33 @@ struct MenuItem: Equatable, Identifiable {
 /// Starts at the first button on every new screen. While devices are missing nothing is
 /// highlighted until the player moves, so a stray press cannot quit; when they return the
 /// highlight goes back to the first button.
+///
+/// At accessibility text sizes the controls card is off screen below the buttons, so moving down
+/// past the last button reads it row by row. Nothing is highlighted meanwhile; up returns.
 struct MenuSelection: Equatable {
   private var screen: AppScreen?
   private var action: MenuAction?
   private var wasPlayable = true
+  private var row: Int?
+
+  static var usesAccessibilityText: Bool {
+    #if canImport(UIKit)
+      UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory
+    #else
+      false
+    #endif
+  }
+
+  /// The row of the controls card being read, if any.
+  func readingRow(on screen: AppScreen, devices: InputDevices) -> Int? {
+    self.screen == screen && wasPlayable == devices.isPlayable ? row : nil
+  }
 
   /// The highlighted action on `screen`, if any.
   func selected(on screen: AppScreen, devices: InputDevices) -> MenuAction? {
+    if readingRow(on: screen, devices: devices) != nil {
+      return nil
+    }
     let enabled = enabledActions(on: screen, devices: devices)
     if self.screen == screen, wasPlayable == devices.isPlayable, let action,
       enabled.contains(action)
@@ -55,8 +79,22 @@ struct MenuSelection: Equatable {
 
   /// Applies one command and returns the action it asks for, if any.
   mutating func handle(
-    _ command: MenuCommand, on screen: AppScreen, devices: InputDevices
+    _ command: MenuCommand, on screen: AppScreen, devices: InputDevices,
+    usesAccessibilityText: Bool = MenuSelection.usesAccessibilityText
   ) -> MenuAction? {
+    if let reading = readingRow(on: screen, devices: devices) {
+      let last = ControlBinding.bindings(for: devices.activeScheme).count - 1
+      switch command {
+      case .up: row = reading > 0 ? reading - 1 : nil
+      case .down: row = min(reading + 1, last)
+      // Returns to the buttons; nothing off screen may be activated.
+      case .select: row = nil
+      case .back: return screen == .paused ? .resume : nil
+      case .left, .right: break
+      }
+      return nil
+    }
+    row = nil
     let enabled = enabledActions(on: screen, devices: devices)
     let current = selected(on: screen, devices: devices)
     self.screen = screen
@@ -71,7 +109,13 @@ struct MenuSelection: Equatable {
     }
     switch command {
     case .up: action = enabled[max(index - 1, 0)]
-    case .down: action = enabled[min(index + 1, enabled.count - 1)]
+    case .down:
+      let hasCard = devices.isPlayable && (screen == .title || screen == .paused)
+      if index == enabled.count - 1, usesAccessibilityText, hasCard {
+        row = 0
+      } else {
+        action = enabled[min(index + 1, enabled.count - 1)]
+      }
     case .select: return current
     case .back: return screen == .paused && enabled.contains(.resume) ? .resume : nil
     case .left, .right: break

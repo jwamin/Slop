@@ -11,10 +11,17 @@ struct PauseEndView: View {
 
   @Environment(\.interfaceScale) private var scaled
 
+  private var focus: AnyHashable? {
+    if let row = selection.readingRow(on: screen, devices: devices) {
+      return ControlRow(index: row)
+    }
+    return selection.selected(on: screen, devices: devices)
+  }
+
   var body: some View {
     ZStack {
       Palette.navy.color.opacity(Opacity.scrim).ignoresSafeArea()
-      MenuScaffold(focus: selection.selected(on: screen, devices: devices)) {
+      MenuScaffold(focus: focus) {
         VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
           header
           if !devices.isPlayable { panel }

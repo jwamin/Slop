@@ -84,6 +84,7 @@ struct ScreenshotTests {
         ("paused", .paused, pad),
         ("paused-missing", .paused, InputDevices(hasKeyboard: true)),
         ("won", .ended(won: true), pad),
+        ("paused-reading", .paused, pad),
       ]
       let textSizes: [(String, DynamicTypeSize)] = [
         ("default", .large), ("ax1", .accessibility1), ("ax5", .accessibility5),
@@ -97,8 +98,16 @@ struct ScreenshotTests {
       for (name, screen, devices) in screens {
         for (textName, textSize) in textSizes {
           for (sizeName, size) in windows {
+            var selection = MenuSelection()
+            if name == "paused-reading" {
+              // Past the three buttons, then on to the fourth control.
+              for _ in 0..<6 {
+                _ = selection.handle(
+                  .down, on: screen, devices: devices, usesAccessibilityText: true)
+              }
+            }
             let view = GameOverlayView(
-              screen: screen, devices: devices, hud: HUDState(), selection: MenuSelection(),
+              screen: screen, devices: devices, hud: HUDState(), selection: selection,
               perform: { _ in }
             )
             .background(Swatch(0xE8D3A2).color)

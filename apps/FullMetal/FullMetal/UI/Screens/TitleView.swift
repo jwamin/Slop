@@ -9,10 +9,17 @@ struct TitleView: View {
   @Environment(\.interfaceScale) private var scaled
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  private var focus: AnyHashable? {
+    if let row = selection.readingRow(on: .title, devices: devices) {
+      return ControlRow(index: row)
+    }
+    return selection.selected(on: .title, devices: devices)
+  }
+
   var body: some View {
     ZStack {
       IslandBackdrop()
-      MenuScaffold(focus: selection.selected(on: .title, devices: devices)) {
+      MenuScaffold(focus: focus) {
         VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
           if !(typeSize.isAccessibilitySize && scaled.isCompact) {
             RingMark().frame(width: scaled(Size.mark), height: scaled(Size.mark))

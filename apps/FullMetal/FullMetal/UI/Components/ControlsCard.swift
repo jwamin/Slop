@@ -16,7 +16,7 @@ struct ControlBinding: Equatable, Identifiable {
           (String(localized: "Move"), String(localized: "Left stick")),
           (String(localized: "Look"), String(localized: "Right stick")),
           (String(localized: "Fire"), String(localized: "RT or RB")),
-          (String(localized: "Reload"), String(localized: "X")),
+          (String(localized: "Reload"), String(localized: "Left face button")),
           (String(localized: "Sprint"), String(localized: "LB or click left stick")),
           (String(localized: "Pause"), String(localized: "Menu")),
         ]
@@ -34,6 +34,11 @@ struct ControlBinding: Equatable, Identifiable {
   }
 }
 
+/// The scroll target of one row of the card.
+struct ControlRow: Hashable {
+  let index: Int
+}
+
 /// The controls for the device in use.
 struct ControlsCard: View {
   let scheme: ControlScheme
@@ -48,7 +53,8 @@ struct ControlsCard: View {
       ? AnyLayout(VStackLayout(alignment: .leading))
       : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: scaled(Space.x2)))
     VStack(alignment: .leading, spacing: scaled(Space.half)) {
-      ForEach(ControlBinding.bindings(for: scheme)) { binding in
+      let bindings = ControlBinding.bindings(for: scheme)
+      ForEach(Array(bindings.enumerated()), id: \.element.id) { index, binding in
         row {
           Text(binding.action).textRole(.label)
           if !typeSize.isAccessibilitySize {
@@ -57,7 +63,9 @@ struct ControlsCard: View {
           Text(binding.input).textRole(.body)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .id(ControlRow(index: index))
       }
     }
     .foregroundStyle(Palette.navy.color)

@@ -122,6 +122,38 @@ struct OverlayLogicTests {
     #expect(Announcement.devices(InputDevices(hasKeyboard: true)).contains("Controller"))
   }
 
+  @Test func largeTextReadsTheControlsBelowTheButtons() {
+    var selection = MenuSelection()
+    func press(_ command: MenuCommand) -> MenuAction? {
+      selection.handle(command, on: .paused, devices: pad, usesAccessibilityText: true)
+    }
+    for _ in 0..<3 {
+      _ = press(.down)
+    }
+    #expect(selection.readingRow(on: .paused, devices: pad) == 0)
+    #expect(selection.selected(on: .paused, devices: pad) == nil)
+    for _ in 0..<10 {
+      _ = press(.down)
+    }
+    #expect(selection.readingRow(on: .paused, devices: pad) == 5)
+    #expect(press(.select) == nil)
+    #expect(selection.selected(on: .paused, devices: pad) == .quitToTitle)
+    _ = press(.down)
+    _ = press(.up)
+    #expect(selection.selected(on: .paused, devices: pad) == .quitToTitle)
+
+    var ordinary = MenuSelection()
+    _ = ordinary.handle(.down, on: .title, devices: pad, usesAccessibilityText: false)
+    #expect(ordinary.selected(on: .title, devices: pad) == .start)
+  }
+
+  @Test func reconnectIsOneAnnouncement() {
+    let message = Announcement.message(
+      from: .init(missing: [.gamepad], selected: nil),
+      to: .init(missing: [], selected: "Resume"), devices: pad)
+    #expect(message == "Controls connected. Resume")
+  }
+
   @Test func textPairsMeetContrast() {
     let fills = [Palette.cream, Palette.sunny, Palette.tomato, Palette.mint, Palette.tangerine]
     for fill in fills {

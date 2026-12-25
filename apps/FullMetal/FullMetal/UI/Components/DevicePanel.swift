@@ -16,8 +16,8 @@ struct DevicePanel: View {
       compactList
     } else {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: Space.x2) { choices }
-        VStack(spacing: Space.x2) { choices }
+        HStack(spacing: scaled(Space.x2)) { choices }
+        VStack(spacing: scaled(Space.x2)) { choices }
       }
     }
   }
