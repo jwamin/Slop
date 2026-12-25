@@ -1,5 +1,6 @@
 // Forward-shaded level and model geometry.
 #include "FMCommon.h"
+#include "Water/FMWater.h"
 
 struct FMSceneVaryings {
   float4 position [[position]];
@@ -32,6 +33,65 @@ vertex FMSceneVaryings fmSceneVertex(
   return out;
 }
 
+// Where the water is, for the sand it wets.
+struct FMShore {
+  constant FMWaterParameters &water;
+  constant FMTerrainParameters &terrain;
+  const device float *heights;
+};
+
+// Grain and ripples, and the dark glossy band the waves leave behind.
+static float3 fmSandColor(float3 position, float3 normal, FMMaterial material,
+                          constant FMFrameUniforms &frame, const device FMPointLight *lights,
+                          FMShore shore) {
+  float2 xz = position.xz;
+  float nearness = saturate(1.0 - distance(frame.cameraPosition, position) / 35.0);
+  float patches = fmFractalNoise(xz * 0.55) - 0.5;
+  float grain = (fmNoise(xz * 23.0) - 0.5) * nearness;
+  float above = position.y - frame.waterLevel;
+  // Under water every sandy material meets in one colour, so their borders do not show,
+  // and it darkens evenly with depth.
+  float sunk = smoothstep(0.15, 0.42, -above + patches * 0.08);
+  float3 base = mix(material.baseColor.rgb, float3(0.55, 0.43, 0.27), sunk);
+  base *= 1.0 - 0.4 * smoothstep(0.5, 2.0, -above);
+  float3 albedo = base * float3(0.93, 0.87, 0.78) * (1.0 + patches * 0.4 + grain * 0.35);
+
+  // Wind ripples, mostly across x.
+  float2 ripplePoint = float2(xz.x * 1.3, xz.y * 5.0 + fmNoise(xz * 0.8) * 4.0);
+  float2 ripple = fmNoiseGradient(ripplePoint).yz * float2(1.3, 5.0) * 0.022 * nearness;
+
+  float stillDepth =
+      frame.waterLevel - fmTerrainHeight(xz, shore.terrain, shore.heights);
+  float edge = (fmNoise(xz * 2.1) - 0.5) * 0.03;
+  // How long ago the water covered this point, and how much it still shines.
+  float shine = 0.0;
+  float soaked = 0.0;
+  if (above < fmWaterMaximum(shore.water) + 0.05) {
+    for (int step = 0; step < 10; step++) {
+      float age = float(step) * 0.45;
+      float height = fmWaterHeight(xz, frame.time - age, stillDepth, 1.0, shore.water);
+      float covered = smoothstep(-0.012, 0.004, height - above + edge);
+      shine = max(shine, covered * exp(-age / 1.6));
+      soaked = max(soaked, covered * exp(-age / 9.0));
+    }
+  }
+  float damp =
+      1.0 - smoothstep(shore.water.wetSandHeight * 0.25,
+                       shore.water.wetSandHeight * 0.7, above + edge * 3.0 + patches * 0.08);
+  float wet = max(soaked, damp * 0.75);
+  albedo *= mix(float3(1.0), float3(0.48, 0.45, 0.42), wet);
+  normal = normalize(normal + float3(-ripple.x, 0.0, -ripple.y) * (1.0 - shine));
+
+  float roughness = mix(material.roughness, 0.45, wet);
+  float3 color = fmShade(albedo, roughness, 0.0, position, normal, frame, lights);
+
+  // The film of water left by a wave mirrors the sky.
+  float3 toCamera = normalize(frame.cameraPosition - position);
+  float3 mirrored = reflect(-toCamera, float3(0.0, 1.0, 0.0));
+  float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(toCamera.y), 5.0);
+  return mix(color, fmCloudySky(mirrored, frame.sky), saturate(fresnel * shine * 1.3));
+}
+
 static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool frontFacing,
                              constant FMFrameUniforms &frame,
                              const device FMPointLight *lights) {
@@ -49,10 +109,20 @@ fragment FMSceneOutput fmSceneFragment(
     FMSceneVaryings in [[stage_in]], bool frontFacing [[front_facing]],
     constant FMFrameUniforms &frame [[buffer(FMBufferIndexFrame)]],
     const device FMMaterial *materials [[buffer(FMBufferIndexMaterials)]],
-    const device FMPointLight *lights [[buffer(FMBufferIndexPointLights)]]) {
+    const device FMPointLight *lights [[buffer(FMBufferIndexPointLights)]],
+    constant FMWaterParameters &water [[buffer(FMBufferIndexWater)]],
+    constant FMTerrainParameters &terrain [[buffer(FMBufferIndexTerrain)]],
+    const device float *heights [[buffer(FMBufferIndexHeights)]]) {
+  FMMaterial material = materials[in.material];
+  float3 color;
+  if (material.flags & FMMaterialFlagSand) {
+    FMShore shore = {water, terrain, heights};
+    color = fmSandColor(in.worldPosition, normalize(in.normal), material, frame, lights, shore);
+  } else {
+    color = fmSurfaceColor(in, material, frontFacing, frame, lights);
+  }
   FMSceneOutput out;
-  out.color =
-      float4(fmSurfaceColor(in, materials[in.material], frontFacing, frame, lights), 1.0);
+  out.color = float4(color, 1.0);
   out.motion = fmMotionVector(in.currentClip, in.previousClip);
   return out;
 }

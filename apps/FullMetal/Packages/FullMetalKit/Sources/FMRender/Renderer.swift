@@ -87,7 +87,10 @@
 
       let pipelines = try PipelineFactory(device: device, library: resources.library)
       geometry = try GeometryPass(device: device, pipelines: pipelines)
-      stages = [try GlassStage(device: device, pipelines: pipelines)]
+      stages = [
+        try WaterStage(device: device, pipelines: pipelines),
+        try GlassStage(device: device, pipelines: pipelines),
+      ]
       toneMap = try ToneMapPass(pipelines: pipelines, outputFormat: Self.outputPixelFormat)
 
       for index in 0..<Self.framesInFlight {
