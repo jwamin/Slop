@@ -3,10 +3,10 @@
   import FMInput
   import UIKit
 
-  /// Asks iPadOS to lock the pointer. The system may refuse, and iPhone is expected to.
+  /// Asks iPadOS to lock the pointer. The system may refuse; other devices never ask.
   ///
   /// UIKit takes the preference from the window's root view controller, so the first request
-  /// wraps the existing root in a `PointerLockViewController`.
+  /// on an iPad wraps the existing root in a `PointerLockViewController`.
   final class PadPointerCapture: PointerCapture {
     var onPointerLockChanged: ((PointerLock) -> Void)?
     private(set) var pointerLock = PointerLock.released {
@@ -18,6 +18,8 @@
     }
 
     private var isWanted = false
+    /// The container asking for the lock, which is the one to release and to ask about.
+    private weak var lockingHost: PointerLockViewController?
     private var observer: (any NSObjectProtocol)?
 
     init() {
@@ -38,10 +40,12 @@
 
     func setPointerCaptured(_ captured: Bool) {
       isWanted = captured
-      if let window = keyWindow, let root = window.rootViewController {
-        let host = root as? PointerLockViewController ?? wrap(root, in: window)
-        host.wantsPointerLock = captured
+      let host = captured ? activeHost() : nil
+      if lockingHost !== host {
+        lockingHost?.wantsPointerLock = false
+        lockingHost = host
       }
+      host?.wantsPointerLock = true
       refresh()
     }
 
@@ -49,22 +53,25 @@
     private func refresh() {
       if !isWanted {
         pointerLock = .released
-      } else if keyWindow?.windowScene?.pointerLockState?.isLocked == true {
+      } else if lockingHost?.view.window?.windowScene?.pointerLockState?.isLocked == true {
         pointerLock = .locked
       } else {
         pointerLock = .unavailable
       }
     }
 
-    private var keyWindow: UIWindow? {
-      UIApplication.shared.connectedScenes
-        .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-        .first
-    }
-
-    private func wrap(
-      _ root: UIViewController, in window: UIWindow
-    ) -> PointerLockViewController {
+    /// The container in the scene being used, installed if need be. Only iPads have one.
+    private func activeHost() -> PointerLockViewController? {
+      guard UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+      guard let window = scene?.keyWindow, let root = window.rootViewController else {
+        return nil
+      }
+      if let host = root as? PointerLockViewController {
+        return host
+      }
       let host = PointerLockViewController()
       window.rootViewController = host
       host.embed(root)

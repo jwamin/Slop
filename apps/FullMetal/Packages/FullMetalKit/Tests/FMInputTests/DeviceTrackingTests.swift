@@ -28,7 +28,25 @@ struct DeviceTrackingTests {
     rig.gamepad(GamepadState(buttonA: true))
     #expect(rig.input.devices.activeScheme == .gamepad)
 
-    rig.source.send(.mouseMoved([3, 0]))
+    rig.source.send(.mouseMoved([30, 0]))
+    #expect(rig.input.devices.activeScheme == .keyboardMouse)
+  }
+
+  @Test func mouseMustTravelBeforeTakingOverFromAGamepad() {
+    let rig = Rig()
+    rig.connectKeyboardAndMouse()
+    rig.connectGamepad()
+    rig.gamepad(GamepadState(buttonA: true))
+
+    rig.source.send(.mouseMoved([8, 0]), .mouseMoved([0, -8]))
+    #expect(rig.input.devices.activeScheme == .gamepad)
+    // Using the gamepad starts the count again.
+    rig.gamepad(GamepadState(buttonB: true))
+    rig.source.send(.mouseMoved([8, 0]), .mouseMoved([-8, 0]))
+    #expect(rig.input.devices.activeScheme == .gamepad)
+    // Small movements still aim.
+    #expect(rig.poll().look != .zero)
+    rig.source.send(.mouseMoved([8, 0]))
     #expect(rig.input.devices.activeScheme == .keyboardMouse)
   }
 

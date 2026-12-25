@@ -7,6 +7,9 @@ import simd
 /// right shoulder or primary mouse button fire; X or R reload; left shoulder, left stick
 /// button or Shift sprint; the menu button, Escape or P pause. Menus use the d-pad, left
 /// stick, arrows or WASD, with A, Return or Space to select and B or Escape to go back.
+///
+/// Limitation: devices of one kind are pooled. All gamepads drive the same player, and
+/// removing one of several devices of a kind does not change `devices`, so it does not pause.
 @MainActor
 public final class DeviceInput: InputSource {
   public private(set) var devices = InputDevices()
@@ -24,6 +27,8 @@ public final class DeviceInput: InputSource {
   private var heldKeys: Set<InputKey> = []
 
   private var mouseDelta = SIMD2<Float>.zero
+  /// Mouse movement since the gamepad was last used.
+  private var mouseTravel: Float = 0
   private var firePressed = false
   private var reloadPressed = false
   private var pausePressed = false
@@ -113,6 +118,7 @@ public final class DeviceInput: InputSource {
     case .gamepadChanged(let id, let state):
       if update(id, to: state) {
         new.activeScheme = .gamepad
+        mouseTravel = 0
       }
     case .keyboardConnected:
       new.hasKeyboard = true
@@ -133,7 +139,9 @@ public final class DeviceInput: InputSource {
       miceHoldingPrimary.remove(id)
     case .mouseMoved(let delta):
       mouseDelta += delta
-      if delta != .zero {
+      // A bumped desk must not take the prompts away from a gamepad player.
+      mouseTravel = min(mouseTravel + simd_length(delta), Self.mouseSwitchDistance)
+      if mouseTravel >= Self.mouseSwitchDistance {
         new.activeScheme = .keyboardMouse
       }
     case .primaryButtonChanged(let id, let isPressed):
@@ -226,10 +234,25 @@ public final class DeviceInput: InputSource {
   private func stickDirection(_ stick: SIMD2<Float>, previous: MenuCommand?) -> MenuCommand? {
     let threshold: Float = previous == nil ? 0.6 : 0.4
     guard max(abs(stick.x), abs(stick.y)) >= threshold else { return nil }
-    if abs(stick.x) > abs(stick.y) {
-      return stick.x > 0 ? .right : .left
+    let dominant: MenuCommand =
+      if abs(stick.x) > abs(stick.y) {
+        stick.x > 0 ? .right : .left
+      } else {
+        stick.y > 0 ? .up : .down
+      }
+    // Near a diagonal, stay with the previous direction until the other axis clearly wins.
+    let held: Float =
+      switch previous {
+      case .right: stick.x
+      case .left: -stick.x
+      case .up: stick.y
+      case .down: -stick.y
+      case .select, .back, nil: 0
+      }
+    if held > 0, max(abs(stick.x), abs(stick.y)) - held < Self.axisSwitchMargin {
+      return previous
     }
-    return stick.y > 0 ? .up : .down
+    return dominant
   }
 
   /// Forgets everything held or pending, keeping the connected devices.
@@ -238,6 +261,7 @@ public final class DeviceInput: InputSource {
     miceHoldingPrimary = []
     gamepads = gamepads.mapValues { _ in Gamepad() }
     mouseDelta = .zero
+    mouseTravel = 0
     firePressed = false
     reloadPressed = false
     pausePressed = false
@@ -246,6 +270,9 @@ public final class DeviceInput: InputSource {
 
   private static let triggerPress: Float = 0.3
   private static let triggerRelease: Float = 0.2
+  private static let axisSwitchMargin: Float = 0.2
+  /// In mouse counts.
+  private static let mouseSwitchDistance: Float = 20
 
   private struct Gamepad {
     var state = GamepadState()

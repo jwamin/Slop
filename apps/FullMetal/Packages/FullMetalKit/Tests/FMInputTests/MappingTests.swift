@@ -120,6 +120,22 @@ struct MappingTests {
     #expect(rig.poll().menu == [.down, .right, .select, .up, .select])
   }
 
+  @Test func diagonalStickDoesNotChatterBetweenDirections() {
+    let rig = Rig()
+    rig.connectGamepad()
+    for stick: SIMD2<Float> in [[0.7, 0.68], [0.68, 0.72], [0.72, 0.68], [0.65, 0.75]] {
+      rig.gamepad(GamepadState(leftStick: stick))
+    }
+    #expect(rig.poll().menu == [.right])
+    rig.gamepad(GamepadState(leftStick: [0.3, 0.9]))
+    #expect(rig.poll().menu == [.up])
+    rig.gamepad(GamepadState())
+    rig.gamepad(GamepadState(leftStick: [0.7, 0.68]))
+    #expect(rig.poll().menu == [.right])
+    rig.gamepad(GamepadState(leftStick: [-0.7, 0]))
+    #expect(rig.poll().menu == [.left])
+  }
+
   @Test func escapePausesAndGoesBack() {
     let rig = Rig()
     rig.key(.escape)
