@@ -66,13 +66,27 @@ static float3 fmSandColor(float3 position, float3 normal, FMMaterial material,
   // How long ago the water covered this point, and how much it still shines.
   float shine = 0.0;
   float soaked = 0.0;
-  if (above < fmWaterMaximum(shore.water) + 0.05) {
+  float reach = above - edge;
+  if (reach < fmWaterMinimum(shore.water) - 0.012) {
+    // Below every trough: always under water.
+    shine = 1.0;
+    soaked = 1.0;
+  } else if (reach < (stillDepth <= fmShoreDepth ? fmSwashRise : fmWaterMaximum(shore.water))
+                         + 0.012) {
+    FMSeaNoise noise = fmSeaNoise(xz, shore.water);
     for (int step = 0; step < 10; step++) {
       float age = float(step) * 0.45;
-      float height = fmWaterHeight(xz, frame.time - age, stillDepth, 1.0, shore.water);
-      float covered = smoothstep(-0.012, 0.004, height - above + edge);
-      shine = max(shine, covered * exp(-age / 1.6));
-      soaked = max(soaked, covered * exp(-age / 9.0));
+      float fresh = exp(-age / 1.6);
+      float recent = exp(-age / 9.0);
+      // Nothing from longer ago can add to what is already known.
+      if (shine >= fresh && soaked >= recent) {
+        break;
+      }
+      float height =
+          fmWaterHeight(xz, frame.time - age, stillDepth, 1.0, shore.water, noise);
+      float covered = smoothstep(-0.012, 0.004, height - reach);
+      shine = max(shine, covered * fresh);
+      soaked = max(soaked, covered * recent);
     }
   }
   float damp =
@@ -89,7 +103,11 @@ static float3 fmSandColor(float3 position, float3 normal, FMMaterial material,
   float3 toCamera = normalize(frame.cameraPosition - position);
   float3 mirrored = reflect(-toCamera, float3(0.0, 1.0, 0.0));
   float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(toCamera.y), 5.0);
-  return mix(color, fmCloudySky(mirrored, frame.sky), saturate(fresnel * shine * 1.3));
+  float mirror = saturate(fresnel * shine * 1.3);
+  if (mirror > 0.004) {
+    color = mix(color, fmCloudySky(mirrored, frame.sky), mirror);
+  }
+  return color;
 }
 
 static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool frontFacing,

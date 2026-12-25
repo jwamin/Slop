@@ -53,19 +53,47 @@ static inline float fmWaterMinimum(constant FMWaterParameters &water) {
   return -max(fmWaveAmplitude(water), fmSwashFall);
 }
 
+// The slow noise that bends the crests and staggers the run-up, taken at one point with its
+// slope. It changes over many metres, so a caller looking around that point computes it once
+// and extends it linearly, which costs far less than sampling the noise every time.
+struct FMSeaNoise {
+  float2 origin;
+  // Value and gradient in world (x, z) at `origin`: one per wave, then the run-up.
+  float3 bend[FM_MAX_WAVES];
+  float3 offset;
+};
+
+static inline FMSeaNoise fmSeaNoise(float2 xz, constant FMWaterParameters &water) {
+  FMSeaNoise noise;
+  noise.origin = xz;
+  for (uint index = 0; index < water.waveCount; index++) {
+    float3 sample = fmNoiseGradient(xz * 0.06 + float(index) * 7.3);
+    noise.bend[index] = float3((sample.x - 0.5) * 4.5, sample.yz * (0.06 * 4.5));
+  }
+  float2 scale = float2(0.16, 0.05);
+  float3 sample = fmNoiseGradient(xz * scale);
+  noise.offset = float3((sample.x - 0.5) * 0.55, sample.yz * scale * 0.55);
+  return noise;
+}
+
+static inline float fmExtend(float3 sample, float2 step) {
+  return sample.x + dot(sample.yz, step);
+}
+
 // The phase of one wave, bent so that crests are not ruler straight.
 static inline float fmWavePhase(float2 xz, float time, uint index,
-                                constant FMWaterParameters &water) {
+                                constant FMWaterParameters &water, thread const FMSeaNoise &noise) {
   FMWave wave = water.waves[index];
-  float bend = (fmNoise(xz * 0.06 + float(index) * 7.3) - 0.5) * 4.5;
-  return 2.0 * M_PI_F / wave.wavelength * (dot(wave.direction, xz) - wave.speed * time) + bend;
+  return 2.0 * M_PI_F / wave.wavelength * (dot(wave.direction, xz) - wave.speed * time)
+      + fmExtend(noise.bend[index], xz - noise.origin);
 }
 
 // Where the run-up is in its cycle: 0 as it starts up the beach, towards 1 as it drains.
 // The first wave sets the rhythm.
-static inline float fmSwashAge(float2 xz, float time, constant FMWaterParameters &water) {
-  float offset = (fmNoise(xz * float2(0.16, 0.05)) - 0.5) * 0.55;
-  return fract(-fmWavePhase(xz, time, 0, water) / (2.0 * M_PI_F) + offset);
+static inline float fmSwashAge(float2 xz, float time, constant FMWaterParameters &water,
+                               thread const FMSeaNoise &noise) {
+  return fract(-fmWavePhase(xz, time, 0, water, noise) / (2.0 * M_PI_F)
+               + fmExtend(noise.offset, xz - noise.origin));
 }
 
 // A quick run up the beach and a slow drain back.
@@ -74,19 +102,37 @@ static inline float fmSwashHeight(float age) {
   return mix(-fmSwashFall, fmSwashRise, level);
 }
 
+// Water shallower than this is all run-up, and deeper than the second all open waves.
+constant float fmShoreDepth = 0.1;
+constant float fmOpenDepth = 1.3;
+
 // Height of the surface above the still level. `stillDepth` is the still level less the
 // ground, and `swell` scales the open-water waves, which fade out far away.
 static inline float fmWaterHeight(float2 xz, float time, float stillDepth, float swell,
-                                  constant FMWaterParameters &water) {
+                                  constant FMWaterParameters &water,
+                                  thread const FMSeaNoise &noise) {
   if (water.waveCount == 0) {
     return 0.0;
   }
+  float shore = 1.0 - smoothstep(fmShoreDepth, fmOpenDepth, stillDepth);
   float open = 0.0;
-  for (uint index = 0; index < water.waveCount; index++) {
-    FMWave wave = water.waves[index];
-    float crest = 0.5 + 0.5 * sin(fmWavePhase(xz, time, index, water));
-    open += wave.amplitude * (2.0 * pow(crest, 1.0 + 2.0 * wave.steepness) - 1.0);
+  if (shore < 1.0) {
+    for (uint index = 0; index < water.waveCount; index++) {
+      FMWave wave = water.waves[index];
+      float crest = 0.5 + 0.5 * sin(fmWavePhase(xz, time, index, water, noise));
+      open += wave.amplitude * (2.0 * pow(crest, 1.0 + 2.0 * wave.steepness) - 1.0);
+    }
+    open *= swell;
   }
-  float shore = 1.0 - smoothstep(0.1, 1.3, stillDepth);
-  return mix(open * swell, fmSwashHeight(fmSwashAge(xz, time, water)), shore);
+  float swash = 0.0;
+  if (shore > 0.0) {
+    swash = fmSwashHeight(fmSwashAge(xz, time, water, noise));
+  }
+  return mix(open, swash, shore);
+}
+
+// The height at one point on its own.
+static inline float fmWaterHeight(float2 xz, float time, float stillDepth, float swell,
+                                  constant FMWaterParameters &water) {
+  return fmWaterHeight(xz, time, stillDepth, swell, water, fmSeaNoise(xz, water));
 }

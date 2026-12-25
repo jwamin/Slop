@@ -138,12 +138,71 @@
       }
     }
 
+    /// Where a camera of `size` pixels sees a world point, in UV.
+    private func project(_ point: SIMD3<Float>, _ camera: CameraPose) -> SIMD2<Float> {
+      let cameraToWorld =
+        simd_float4x4(translation: camera.position) * simd_float4x4(yaw: camera.yaw)
+        * simd_float4x4(pitch: camera.pitch)
+      let projection = simd_float4x4.reverseZPerspective(
+        verticalFieldOfView: camera.verticalFieldOfView,
+        aspectRatio: Float(Self.width) / Float(Self.height), near: camera.nearPlane)
+      let clip = projection * cameraToWorld.inverse * SIMD4(point, 1)
+      return SIMD2(clip.x, -clip.y) / clip.w * 0.5 + 0.5
+    }
+
+    /// Renders two frames of the beach and compares the second one's motion vectors, over open
+    /// water, with the reprojection of each point from the surface height it had before.
+    private func checkSeaMotion(from: CameraPose, to: CameraPose) throws {
+      let harness = try RenderHarness(world: BeachScene.makeWorld())
+      let output = try harness.makeOutput(width: Self.width, height: Self.height)
+      let terrain = BeachScene.makeTerrain()
+      let times = (before: 1.0, now: 1.25)
+      for (camera, time) in [(from, times.before), (to, times.now)] {
+        try harness.renderer.render(
+          RenderFrame(snapshot: WorldSnapshot(epoch: 1), camera: camera, time: time),
+          into: output)
+      }
+      let motion = try harness.readMotion()
+      let depth = try harness.readDepth()
+
+      // Nearby water deeper than any trough, where the open waves are at full strength.
+      let seen = positions(depth, camera: to).enumerated().compactMap { index, position in
+        position.flatMap { point -> (index: Int, point: SIMD3<Float>)? in
+          let ground = terrain.height(x: point.x, z: point.z)
+          return ground < -0.3 && simd_distance(point, to.position) < 30 ? (index, point) : nil
+        }
+      }
+      #expect(seen.count > 2_000)
+      func samples(at time: Double) -> [SIMD4<Float>] {
+        seen.map { _, point in
+          SIMD4(point.x, point.z, Float(time), -terrain.height(x: point.x, z: point.z))
+        }
+      }
+      let now = try waterHeights(at: samples(at: times.now)).heights
+      let before = try waterHeights(at: samples(at: times.before)).heights
+
+      var worst: Float = 0
+      var heightShare: Float = 0
+      for (sample, pixel) in seen.enumerated() {
+        let point = pixel.point
+        let earlier = SIMD3(point.x, point.y + before[sample] - now[sample], point.z)
+        let expected = project(earlier, from) - project(point, to)
+        let actual = SIMD2<Float>(motion.texels[pixel.index])
+        worst = max(worst, simd_reduce_max(abs(actual - expected)))
+        // What the motion would be if the sea stood still.
+        let still = project(point, from) - project(point, to)
+        heightShare = max(heightShare, simd_length(expected - still))
+      }
+      // Within a sixth of a pixel. The water shader takes the slow noise linearly from one
+      // point per ray, so its heights differ very slightly from the ones computed here.
+      #expect(worst < 5e-4, "worst \(worst)")
+      // The heave is large enough for the comparison to mean something.
+      #expect(heightShare > 2e-3, "height share \(heightShare)")
+    }
+
     @Test func waterMovesOnlyAsTimePasses() throws {
       let harness = try RenderHarness(world: BeachScene.makeWorld())
       let output = try harness.makeOutput(width: Self.width, height: Self.height)
-      // Fractions of the picture: open water at the top, dry sand at the bottom.
-      let sea = (u: 0.5, v: 0.1)
-      let sand = (u: 0.5, v: 0.9)
       func motion(after time: Double) throws -> Image<SIMD2<Float16>> {
         try harness.renderer.render(BeachScene.makeFrame(time: time), into: output)
         return try harness.readMotion()
@@ -152,11 +211,20 @@
       let paused = try motion(after: 1)
       #expect(paused.texels.allSatisfy { simd_reduce_max(abs(SIMD2<Float>($0))) < 1e-5 })
 
+      // None on the dry sand at the bottom of the picture, whatever the time.
       let moving = try motion(after: 1.25)
-      // A still camera over a heaving sea: mostly vertical motion, and none on the sand.
-      let rows = (0..<20).map { moving[sea.u, sea.v + Double($0) * 0.005] }
-      #expect(rows.contains { abs(Float($0.y)) > 2e-4 })
-      #expect(simd_reduce_max(abs(SIMD2<Float>(moving[sand.u, sand.v]))) < 1e-5)
+      #expect(simd_reduce_max(abs(SIMD2<Float>(moving[0.5, 0.9]))) < 1e-5)
+
+      let camera = BeachScene.makeFrame(time: 0).camera
+      try checkSeaMotion(from: camera, to: camera)
+    }
+
+    @Test func waterMotionFollowsAMovingCamera() throws {
+      let from = BeachScene.makeFrame(time: 0).camera
+      let to = BeachScene.makeFrame(
+        time: 0, pitch: -0.42, yaw: 0.04, position: BeachScene.eye + SIMD3(0.2, 0.05, -0.15)
+      ).camera
+      try checkSeaMotion(from: from, to: to)
     }
 
     @Test func manyFramesOfSurfRunWithoutGPUErrors() throws {

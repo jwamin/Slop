@@ -100,6 +100,9 @@ static inline float3 fmCloudySky(float3 direction, constant FMSkyParameters &sky
   float density = fmFractalNoise(point) + (fmNoise(point * 0.45 + 5.0) - 0.5) * 0.35
       + (fmFractalNoise(point * 4.0) - 0.5) * 0.16;
   float cover = smoothstep(0.54, 0.68, density) * smoothstep(0.0, 0.14, direction.y);
+  if (cover <= 0.0) {
+    return color;
+  }
   // Denser towards the sun means this part is shaded by the rest of the cloud.
   float2 sunward = sky.sunDirection.xz * 0.16;
   float shade = saturate((fmFractalNoise(point) - fmFractalNoise(point + sunward)) * -4.0 + 0.35);
