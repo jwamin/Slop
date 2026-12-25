@@ -1,41 +1,67 @@
 import FMCore
 import simd
 
-/// A walkability grid and a distance field towards one goal, so enemies find doorways.
+/// A walkability graph and a distance field towards one goal, so enemies find doorways.
+///
+/// Each half-metre cell holds one node: its centre, moved to the middle of a narrow passage or
+/// pushed clear of nearby colliders by the enemy radius. Nodes are linked only if an enemy can move straight between them, so a gap
+/// is used exactly when an enemy fits through it.
 struct NavigationGrid: Sendable {
   private static let cellSize: Float = 0.5
-  /// Less than the enemy radius, so that every legal doorway keeps a walkable line. The
-  /// collision response keeps enemies at their full radius.
-  private static let clearance: Float = 0.35
+  private static let radius = ActorMetrics.enemyRadius
+  /// Overlap treated as touching.
+  private static let tolerance: Float = 0.001
   private static let unreached = Int32.max
+  /// Neighbour offsets `(column, row)`, straight ones first. Bit `i` of a link mask is the
+  /// neighbour `offsets[i]`; `i ^ 1` is the way back.
+  private static let offsets = [
+    (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1),
+  ]
 
+  private let colliders: [Collider]
   private let origin: SIMD2<Float>
   private let columns: Int
   private let rows: Int
-  private let walkable: [Bool]
+  private let openGround: [Bool]
+  private var nodes: [SIMD2<Float>]
+  private var links: [UInt8]
   private var distances: [Int32]
+  private var queue: [Int]
   private(set) var goalCell: Int?
 
   init(world: CollisionWorld) {
     let terrain = world.level.terrain
     let size = terrain.maximum - terrain.origin
+    colliders = world.level.colliders
     origin = terrain.origin
     columns = max(Int((size.x / Self.cellSize).rounded(.up)), 1)
     rows = max(Int((size.y / Self.cellSize).rounded(.up)), 1)
-    var open = [Bool](repeating: true, count: columns * rows)
-    for row in 0..<rows {
-      for column in 0..<columns {
-        let point = origin + (SIMD2(Float(column), Float(row)) + 0.5) * Self.cellSize
-        let height = terrain.height(x: point.x, z: point.y)
-        if world.isSteep(point) || world.isTooDeep(height: height) {
-          open[row * columns + column] = false
-        }
-      }
+    let count = columns * rows
+
+    var centers = [SIMD2<Float>](repeating: .zero, count: count)
+    var ground = [Bool](repeating: true, count: count)
+    for cell in 0..<count {
+      let column = Float(cell % columns)
+      let row = Float(cell / columns)
+      let point = terrain.origin + (SIMD2(column, row) + 0.5) * Self.cellSize
+      centers[cell] = point
+      let height = terrain.height(x: point.x, z: point.y)
+      ground[cell] = !world.isSteep(point) && !world.isTooDeep(height: height)
     }
-    for collider in world.level.colliders {
+    openGround = ground
+    nodes = centers
+    links = [UInt8](repeating: 0, count: count)
+    distances = [Int32](repeating: Self.unreached, count: count)
+    queue = [Int](repeating: 0, count: count)
+
+    // Which colliders matter to each cell.
+    var nearby = [[Int]](repeating: [], count: count)
+    for (index, collider) in colliders.enumerated() {
       let (center, reach) = Self.footprint(of: collider)
-      let low = (center - reach - Self.clearance - origin) / Self.cellSize
-      let high = (center + reach + Self.clearance - origin) / Self.cellSize
+      // A node moves up to one cell and its links span one more.
+      let margin = reach + Self.radius + 2 * Self.cellSize
+      let low = (center - margin - origin) / Self.cellSize
+      let high = (center + margin - origin) / Self.cellSize
       let firstColumn = max(Int(low.x), 0)
       let lastColumn = min(Int(high.x), columns - 1)
       let firstRow = max(Int(low.y), 0)
@@ -43,18 +69,104 @@ struct NavigationGrid: Sendable {
       guard firstColumn <= lastColumn, firstRow <= lastRow else { continue }
       for row in firstRow...lastRow {
         for column in firstColumn...lastColumn {
-          let point = origin + (SIMD2(Float(column), Float(row)) + 0.5) * Self.cellSize
-          let feet = terrain.height(x: point.x, z: point.y)
-          if CollisionWorld.blocks(collider, feet: feet, height: ActorMetrics.enemyHeight),
-            CollisionWorld.separation(of: point, radius: Self.clearance, from: collider) != nil
-          {
-            open[row * columns + column] = false
-          }
+          nearby[row * columns + column].append(index)
         }
       }
     }
-    walkable = open
-    distances = [Int32](repeating: Self.unreached, count: columns * rows)
+
+    var open = ground
+    for cell in 0..<count where open[cell] && !nearby[cell].isEmpty {
+      if let node = freed(centers[cell], from: nearby[cell], terrain: terrain) {
+        nodes[cell] = node
+      } else {
+        open[cell] = false
+      }
+    }
+
+    for cell in 0..<count where open[cell] {
+      let column = cell % columns
+      let row = cell / columns
+      // Every other offset; the way back is set at the same time.
+      for direction in [0, 2, 4, 6] {
+        let (dColumn, dRow) = Self.offsets[direction]
+        let c = column + dColumn
+        let r = row + dRow
+        guard c >= 0, c < columns, r >= 0, r < rows else { continue }
+        let other = r * columns + c
+        // No diagonal steps past a corner of bad ground.
+        guard open[other], ground[row * columns + c], ground[r * columns + column] else {
+          continue
+        }
+        let start = nodes[cell]
+        let end = nodes[other]
+        func isClearOfAll(_ indices: [Int]) -> Bool {
+          for index in indices
+          where !isClearOf(
+            colliders[index], from: start, to: end, radius: Self.radius, terrain: terrain)
+          {
+            return false
+          }
+          return true
+        }
+        if isClearOfAll(nearby[cell]), isClearOfAll(nearby[other]) {
+          links[cell] |= 1 << direction
+          links[other] |= 1 << (direction ^ 1)
+        }
+      }
+    }
+  }
+
+  /// Pushes a cell's centre clear of colliders, or returns `nil` if no enemy fits there.
+  private func freed(
+    _ center: SIMD2<Float>, from indices: [Int], terrain: Heightfield
+  ) -> SIMD2<Float>? {
+    var point = centeredInPassage(center, between: indices, terrain: terrain) ?? center
+    for _ in 0..<12 {
+      var deepest: Float = 0
+      for index in indices {
+        let feet = terrain.height(x: point.x, z: point.y)
+        guard
+          CollisionWorld.blocks(colliders[index], feet: feet, height: ActorMetrics.enemyHeight),
+          let push = CollisionWorld.separation(
+            of: point, radius: Self.radius, from: colliders[index])
+        else { continue }
+        point += push
+        deepest = max(deepest, simd_length(push))
+      }
+      if deepest <= Self.tolerance {
+        return simd_distance(point, center) <= Self.cellSize ? point : nil
+      }
+    }
+    return nil
+  }
+
+  /// If colliders close by on opposite sides leave room for an enemy, the point between
+  /// them. Without this, pushing out of one jamb at a time misses a doorway's centre line.
+  private func centeredInPassage(
+    _ center: SIMD2<Float>, between indices: [Int], terrain: Heightfield
+  ) -> SIMD2<Float>? {
+    let feet = terrain.height(x: center.x, z: center.y)
+    let reach = Self.radius + Self.cellSize
+    let sides = indices.compactMap { index -> (offset: SIMD2<Float>, distance: Float)? in
+      let collider = colliders[index]
+      guard CollisionWorld.blocks(collider, feet: feet, height: ActorMetrics.enemyHeight),
+        let push = CollisionWorld.separation(of: center, radius: reach, from: collider)
+      else { return nil }
+      // The push ends `reach` away from the surface, so this leads back to its nearest point.
+      let distance = reach - simd_length(push)
+      guard distance > 0 else { return nil }
+      return (simd_normalize(push) * -distance, distance)
+    }.sorted { $0.distance < $1.distance }
+
+    guard let first = sides.first,
+      let second = sides.first(where: { simd_dot($0.offset, first.offset) < 0 })
+    else { return nil }
+    let across = second.offset - first.offset
+    let width = simd_length(across)
+    guard width >= 2 * Self.radius - Self.tolerance, width < 2 * Self.radius + Self.cellSize
+    else { return nil }
+    let axis = across / width
+    return center + axis * simd_dot((first.offset + second.offset) / 2, axis)
   }
 
   private static func footprint(of collider: Collider) -> (center: SIMD2<Float>, reach: Float) {
@@ -66,6 +178,71 @@ struct NavigationGrid: Sendable {
     }
   }
 
+  /// Whether a circle can move straight from `start` to `end` without touching `collider`.
+  private func isClearOf(
+    _ collider: Collider, from start: SIMD2<Float>, to end: SIMD2<Float>, radius: Float,
+    terrain: Heightfield
+  ) -> Bool {
+    let (center, reach) = Self.footprint(of: collider)
+    let limit = radius - Self.tolerance
+    guard Self.distance(from: center, toSegment: start, end) < reach + limit else { return true }
+    let feet = terrain.height(x: (start.x + end.x) / 2, z: (start.y + end.y) / 2)
+    guard CollisionWorld.blocks(collider, feet: feet, height: ActorMetrics.enemyHeight) else {
+      return true
+    }
+    switch collider.shape {
+    case .cylinder:
+      return false
+    case .box(_, let half, let yaw):
+      // In the box's own frame.
+      let c = cos(yaw)
+      let s = sin(yaw)
+      let local = [start, end].map { point in
+        let offset = point - center
+        return SIMD2(c * offset.x - s * offset.y, s * offset.x + c * offset.y)
+      }
+      let extent = SIMD2(half.x, half.z)
+      return !Self.segment(local[0], local[1], comesWithin: limit, of: extent)
+    }
+  }
+
+  private static func distance(
+    from point: SIMD2<Float>, toSegment start: SIMD2<Float>, _ end: SIMD2<Float>
+  ) -> Float {
+    let along = end - start
+    let lengthSquared = simd_length_squared(along)
+    let t = lengthSquared > 0 ? simd_dot(point - start, along) / lengthSquared : 0
+    return simd_distance(point, start + along * min(max(t, 0), 1))
+  }
+
+  /// Whether a segment passes closer than `limit` to the rectangle of `half` extents.
+  private static func segment(
+    _ start: SIMD2<Float>, _ end: SIMD2<Float>, comesWithin limit: Float, of half: SIMD2<Float>
+  ) -> Bool {
+    // Does it cross the rectangle?
+    var entry: Float = 0
+    var exit: Float = 1
+    let along = end - start
+    var crosses = true
+    for axis in 0..<2 {
+      if abs(along[axis]) < 1e-9 {
+        if abs(start[axis]) > half[axis] { crosses = false }
+        continue
+      }
+      let a = (-half[axis] - start[axis]) / along[axis]
+      let b = (half[axis] - start[axis]) / along[axis]
+      entry = max(entry, min(a, b))
+      exit = min(exit, max(a, b))
+    }
+    if crosses, entry <= exit { return true }
+    // Otherwise the closest points include an end of the segment or a corner.
+    for point in [start, end] where simd_distance(point, simd_clamp(point, -half, half)) < limit {
+      return true
+    }
+    let corners = [half, -half, SIMD2(half.x, -half.y), SIMD2(-half.x, half.y)]
+    return corners.contains { distance(from: $0, toSegment: start, end) < limit }
+  }
+
   func cell(at point: SIMD2<Float>) -> Int {
     let scaled = (point - origin) / Self.cellSize
     let column = min(max(Int(scaled.x), 0), columns - 1)
@@ -73,87 +250,128 @@ struct NavigationGrid: Sendable {
     return row * columns + column
   }
 
-  private func center(of cell: Int) -> SIMD2<Float> {
-    origin + (SIMD2(Float(cell % columns), Float(cell / columns)) + 0.5) * Self.cellSize
-  }
-
-  /// Recomputes the distance field towards `goal`.
-  mutating func setGoal(_ goal: SIMD2<Float>) {
-    let target = cell(at: goal)
-    goalCell = target
-    for index in distances.indices { distances[index] = Self.unreached }
-    // The goal's own cell may be blocked when the goal stands against a wall.
-    var queue = walkable[target] ? [target] : neighbours(of: target).filter { walkable[$0] }
-    for start in queue { distances[start] = 0 }
-    var head = 0
-    while head < queue.count {
-      let current = queue[head]
-      head += 1
-      let column = current % columns
-      let next = distances[current] + 1
-      func visit(_ other: Int) {
-        if walkable[other], distances[other] == Self.unreached {
-          distances[other] = next
-          queue.append(other)
-        }
-      }
-      if column > 0 { visit(current - 1) }
-      if column < columns - 1 { visit(current + 1) }
-      if current >= columns { visit(current - columns) }
-      if current < columns * (rows - 1) { visit(current + columns) }
-    }
-  }
-
-  private func neighbours(of cell: Int) -> [Int] {
+  /// The cells up to `reach` cells away from `cell`, itself included.
+  private func cells(around cell: Int, reach: Int) -> [Int] {
     let column = cell % columns
     let row = cell / columns
     var result: [Int] = []
-    for dRow in -1...1 {
-      for dColumn in -1...1 where dRow != 0 || dColumn != 0 {
-        let c = column + dColumn
-        let r = row + dRow
-        if c >= 0, c < columns, r >= 0, r < rows { result.append(r * columns + c) }
+    for r in max(row - reach, 0)...min(row + reach, rows - 1) {
+      for c in max(column - reach, 0)...min(column + reach, columns - 1) {
+        result.append(r * columns + c)
       }
     }
     return result
   }
 
-  /// Whether the straight line between two points stays on walkable cells.
-  func hasClearLine(from start: SIMD2<Float>, to end: SIMD2<Float>) -> Bool {
-    let offset = end - start
-    let samples = Int((simd_length(offset) / (Self.cellSize * 0.5)).rounded(.up))
-    guard samples > 1 else { return true }
-    return (1..<samples).allSatisfy { sample in
-      walkable[cell(at: start + offset * (Float(sample) / Float(samples)))]
+  /// Recomputes the distance field towards `goal`.
+  mutating func setGoal(_ goal: SIMD2<Float>, terrain: Heightfield) {
+    goalCell = cell(at: goal)
+    // Seed from the nodes around the goal that are on its side of any wall.
+    let seeds = cells(around: cell(at: goal), reach: 2).filter { seed in
+      links[seed] != 0 && isClear(from: goal, to: nodes[seed], radius: 0.1, terrain: terrain)
+    }
+    let steps = Self.offsets.map { $0.1 * columns + $0.0 }
+    // Raw buffers keep this affordable in unoptimised builds.
+    distances.withUnsafeMutableBufferPointer { distances in
+      queue.withUnsafeMutableBufferPointer { queue in
+        links.withUnsafeBufferPointer { links in
+          steps.withUnsafeBufferPointer { steps in
+            distances.update(repeating: Self.unreached)
+            var tail = 0
+            for seed in seeds {
+              distances[seed] = 0
+              queue[tail] = seed
+              tail += 1
+            }
+            var head = 0
+            while head < tail {
+              let current = queue[head]
+              head &+= 1
+              var mask = links[current]
+              let next = distances[current] &+ 1
+              while mask != 0 {
+                let other = current &+ steps[mask.trailingZeroBitCount]
+                mask &= mask &- 1
+                if distances[other] == Self.unreached {
+                  distances[other] = next
+                  queue[tail] = other
+                  tail &+= 1
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
-  /// The point to head for from `position` to reach the goal, or `nil` if there is no path.
-  func waypoint(from position: SIMD2<Float>) -> SIMD2<Float>? {
-    var current = cell(at: position)
-    var waypoint: SIMD2<Float>?
-    // Look a few cells ahead and take the furthest one in a straight line.
-    for _ in 0..<8 {
-      var best = current
-      var bestDistance = distances[current]
-      let column = current % columns
-      for other in neighbours(of: current) where distances[other] < bestDistance {
-        // No diagonal steps past a blocked corner.
-        let dColumn = other % columns - column
-        let dRow = other / columns - current / columns
-        if dColumn != 0, dRow != 0,
-          !walkable[current + dColumn] || !walkable[current + dRow * columns]
-        {
-          continue
-        }
+  private func isClear(
+    from start: SIMD2<Float>, to end: SIMD2<Float>, radius: Float, terrain: Heightfield
+  ) -> Bool {
+    colliders.allSatisfy {
+      isClearOf($0, from: start, to: end, radius: radius, terrain: terrain)
+    }
+  }
+
+  /// Whether an enemy can walk in a straight line between two points.
+  func hasClearLine(
+    from start: SIMD2<Float>, to end: SIMD2<Float>, terrain: Heightfield
+  ) -> Bool {
+    let offset = end - start
+    let samples = max(Int((simd_length(offset) / (Self.cellSize * 0.5)).rounded(.up)), 1)
+    let isGroundOpen = (1..<max(samples, 2)).allSatisfy { sample in
+      openGround[cell(at: start + offset * (Float(sample) / Float(samples)))]
+    }
+    return isGroundOpen && isClear(from: start, to: end, radius: Self.radius, terrain: terrain)
+  }
+
+  /// The next node along the path from `cell`, or `nil` at its end.
+  private func successor(of cell: Int) -> Int? {
+    var best: Int?
+    var bestDistance = distances[cell]
+    for (direction, offset) in Self.offsets.enumerated() where links[cell] & (1 << direction) != 0 {
+      let other = cell + offset.1 * columns + offset.0
+      if distances[other] < bestDistance {
         best = other
         bestDistance = distances[other]
       }
-      if best == current { break }
-      current = best
-      let point = center(of: current)
-      if waypoint != nil, !hasClearLine(from: position, to: point) { break }
-      waypoint = point
+    }
+    return best
+  }
+
+  /// The point to head for from `position` to reach the goal, or `nil` if there is no path.
+  func waypoint(from position: SIMD2<Float>, terrain: Heightfield) -> SIMD2<Float>? {
+    // Join the path at the best node that can be walked to directly.
+    let own = cell(at: position)
+    var candidates = cells(around: own, reach: 1).filter { distances[$0] != Self.unreached }
+    candidates.sort { (distances[$0], $0) < (distances[$1], $1) }
+    var current: Int
+    if let visible = candidates.first(where: {
+      hasClearLine(from: position, to: nodes[$0], terrain: terrain)
+    }) {
+      current = visible
+    } else {
+      let wider = cells(around: own, reach: 2).filter { distances[$0] != Self.unreached }
+      guard
+        let nearest = wider.min(by: {
+          simd_distance_squared(nodes[$0], position) < simd_distance_squared(nodes[$1], position)
+        })
+      else { return nil }
+      current = nearest
+    }
+    // Already there: go on to the next one.
+    if simd_distance(nodes[current], position) < 0.1 {
+      guard let next = successor(of: current) else { return nil }
+      current = next
+    }
+    // Cut the path short where a later node is in a straight line.
+    var waypoint = nodes[current]
+    for _ in 0..<8 {
+      guard let next = successor(of: current),
+        hasClearLine(from: position, to: nodes[next], terrain: terrain)
+      else { break }
+      current = next
+      waypoint = nodes[current]
     }
     return waypoint
   }

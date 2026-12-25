@@ -34,6 +34,21 @@ private func range(colliders: [Collider] = []) -> Simulation {
   #expect(simulation.snapshot.weapon.secondsSinceHit == 0)
 }
 
+@Test func hitsOnlyTheNearerOfTwoEnemiesInLine() {
+  var tunables = TestLevel.targetPractice
+  tunables.waves = [.init(enemyCount: 2, enemySpeed: 0, spawnInterval: 0)]
+  let level = TestLevel.make(enemies: [SIMD3(0, 0, -12), SIMD3(0, 0, -8)])
+  var simulation = Simulation(level: level, seed: 1, tunables: tunables)
+  simulation.run(2)
+  simulation.aim(at: SIMD3(0, 2, -8))
+  let events = simulation.run(1, shot)
+  #expect(hits(events) == 1)
+  for enemy in simulation.snapshot.enemies {
+    #expect((enemy.health < 1) == (enemy.position.z > -10))
+  }
+  #expect(simulation.snapshot.enemies.count == 2)
+}
+
 @Test func isBlockedByAWall() {
   var simulation = range(colliders: [TestLevel.wall(x: 0, z: -6, halfWidth: 3)])
   simulation.aim(at: chest)

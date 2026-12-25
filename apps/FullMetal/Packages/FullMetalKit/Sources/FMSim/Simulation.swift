@@ -350,7 +350,7 @@ public struct Simulation: Simulating, Sendable {
     if phase == .playing, !enemies.isEmpty,
       navigation.goalCell != navigation.cell(at: goal), tick >= navigationTick
     {
-      navigation.setGoal(goal)
+      navigation.setGoal(goal, terrain: world.level.terrain)
       navigationTick = tick + 10
     }
 
@@ -419,9 +419,10 @@ public struct Simulation: Simulating, Sendable {
     let enemy = enemies[index]
     let from = SIMD2(enemy.position.x, enemy.position.z)
     let goal = SIMD2(position.x, position.z)
+    let terrain = world.level.terrain
     let target =
-      navigation.hasClearLine(from: from, to: goal)
-      ? goal : navigation.waypoint(from: from) ?? goal
+      navigation.hasClearLine(from: from, to: goal, terrain: terrain)
+      ? goal : navigation.waypoint(from: from, terrain: terrain) ?? goal
     let offset = target - from
     let distance = simd_length(offset)
     guard distance > 1e-4 else { return }
