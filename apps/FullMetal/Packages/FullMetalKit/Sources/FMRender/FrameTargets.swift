@@ -18,22 +18,29 @@
     var all: [any MTLTexture] { [color, motion, depth] }
 
     init(device: any MTLDevice, size: SIMD2<Int>, residency: Residency) throws {
-      func make(_ format: MTLPixelFormat, _ label: String) throws -> any MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-          pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        descriptor.storageMode = .private
-        guard let texture = device.makeTexture(descriptor: descriptor) else {
-          throw RendererError.creationFailed(label)
-        }
-        texture.label = label
-        return texture
-      }
       self.size = size
-      color = try make(Self.colorFormat, "scene color")
-      motion = try make(Self.motionFormat, "scene motion")
-      depth = try make(Self.depthFormat, "scene depth")
+      color = try Self.makeTexture(
+        device: device, format: Self.colorFormat, size: size, label: "scene color")
+      motion = try Self.makeTexture(
+        device: device, format: Self.motionFormat, size: size, label: "scene motion")
+      depth = try Self.makeTexture(
+        device: device, format: Self.depthFormat, size: size, label: "scene depth")
       all.forEach(residency.add)
+    }
+
+    /// A private render target that shaders can read.
+    static func makeTexture(
+      device: any MTLDevice, format: MTLPixelFormat, size: SIMD2<Int>, label: String
+    ) throws -> any MTLTexture {
+      let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
+      descriptor.usage = [.renderTarget, .shaderRead]
+      descriptor.storageMode = .private
+      guard let texture = device.makeTexture(descriptor: descriptor) else {
+        throw RendererError.creationFailed(label)
+      }
+      texture.label = label
+      return texture
     }
   }
 #endif

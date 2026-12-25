@@ -1,5 +1,6 @@
 #if !targetEnvironment(simulator)
   import FMCore
+  import FMShaderTypes
   import Foundation
   import Metal
   import QuartzCore
@@ -56,6 +57,65 @@
       #expect(lit > image.texels.count * 9 / 10)
       let color = pixel(image, sky)
       #expect(color.z > color.x, "\(color)")
+    }
+
+    /// Two overlapping panes of glass merged into one mesh, and a foliage card seen from
+    /// behind.
+    private func makeMergedWorld(nearPaneFirst: Bool) throws -> WorldData {
+      var world = TestScene.makeWorld()
+      func quad(x: Float, z: Float, halfWidth: Float, facing: Float) -> [FMVertex] {
+        [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(1, 1), SIMD2(-1, 1)].map {
+          FMVertex(
+            position: SIMD3(x + $0.x * halfWidth * facing, 1.65 + $0.y * 0.5, z),
+            normal: SIMD3(0, 0, facing), uv: .zero)
+        }
+      }
+      let near: [UInt32] = [0, 1, 2, 0, 2, 3]
+      let far = near.map { $0 + 4 }
+      let glass = MeshData(
+        vertices: quad(x: 0, z: -2, halfWidth: 0.4, facing: 1)
+          + quad(x: 0, z: -3, halfWidth: 0.9, facing: 1),
+        indices: nearPaneFirst ? near + far : far + near)
+      let card = MeshData(
+        vertices: quad(x: -2, z: -3, halfWidth: 0.5, facing: -1), indices: near)
+
+      let materials = world.scene.materials
+      let glassMaterial = try #require(
+        materials.firstIndex { $0.flags == UInt32(FMMaterialFlagGlass) })
+      let foliageMaterial = try #require(
+        materials.firstIndex { $0.flags == UInt32(FMMaterialFlagFoliage) })
+      let firstMesh = world.scene.meshes.count
+      world.scene.meshes += [glass, card]
+      world.scene.staticInstances = [
+        MeshInstance(mesh: firstMesh, material: glassMaterial),
+        MeshInstance(mesh: firstMesh + 1, material: foliageMaterial),
+      ]
+      world.scene.models = [:]
+      return world
+    }
+
+    private func picture(of world: WorldData) throws -> Image<UInt32> {
+      let harness = try RenderHarness(world: world)
+      let output = try harness.makeOutput(width: 320, height: 180)
+      try harness.renderer.render(TestScene.makeFrame(snapshot: WorldSnapshot()), into: output)
+      return try harness.read(output, as: UInt32.self)
+    }
+
+    @Test func mergedGlassDoesNotDependOnTriangleOrder() throws {
+      let first = try picture(of: makeMergedWorld(nearPaneFirst: true))
+      let second = try picture(of: makeMergedWorld(nearPaneFirst: false))
+      #expect(first.texels == second.texels)
+      // The panes tint what is behind them.
+      var bare = try makeMergedWorld(nearPaneFirst: true)
+      bare.scene.staticInstances.removeFirst()
+      #expect(pixel(first, redBox) != pixel(try picture(of: bare), redBox))
+    }
+
+    @Test func foliageShowsFromBehind() throws {
+      let image = try picture(of: makeMergedWorld(nearPaneFirst: true))
+      // The card is left of centre, where only it is green.
+      let color = pixel(image, (u: 0.2, v: 0.5))
+      #expect(color.y > color.x && color.y > color.z, "\(color)")
     }
 
     @Test func staticCameraHasNoMotion() throws {

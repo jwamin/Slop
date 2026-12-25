@@ -57,22 +57,42 @@ fragment FMSceneOutput fmSceneFragment(
   return out;
 }
 
-// Blended over the scene; the pipeline does not write its motion.
-fragment FMSceneOutput fmGlassFragment(
+struct FMGlassOutput {
+  float4 accumulation [[color(0)]];
+  float revealage [[color(1)]];
+};
+
+// Weighted blended order-independent transparency (McGuire and Bavoil, 2013).
+fragment FMGlassOutput fmGlassFragment(
     FMSceneVaryings in [[stage_in]], bool frontFacing [[front_facing]],
     constant FMFrameUniforms &frame [[buffer(FMBufferIndexFrame)]],
     const device FMMaterial *materials [[buffer(FMBufferIndexMaterials)]],
     const device FMPointLight *lights [[buffer(FMBufferIndexPointLights)]]) {
   FMMaterial material = materials[in.material];
   float3 toCamera = normalize(frame.cameraPosition - in.worldPosition);
-  float3 normal = normalize(in.normal);
+  float3 normal = normalize(in.normal) * (frontFacing ? 1.0 : -1.0);
   float grazing = pow(1.0 - saturate(dot(normal, toCamera)), 5.0);
   float3 reflection = fmSkyColor(reflect(-toCamera, normal), frame.sky);
 
-  FMSceneOutput out;
   float opacity = saturate(material.baseColor.a + grazing * (1.0 - material.baseColor.a));
   float3 surface = fmSurfaceColor(in, material, frontFacing, frame, lights);
-  out.color = float4(mix(surface, reflection, grazing), opacity);
-  out.motion = float2(0.0);
+  float3 color = mix(surface, reflection, grazing);
+
+  // Nearer layers count for more. The limits keep the sum within half precision.
+  float viewDepth = distance(frame.cameraPosition, in.worldPosition);
+  float weight = opacity * clamp(10.0 / (1e-5 + pow(viewDepth / 10.0, 4.0)), 0.01, 300.0);
+
+  FMGlassOutput out;
+  out.accumulation = float4(color * opacity, opacity) * weight;
+  out.revealage = opacity;
   return out;
+}
+
+fragment float4 fmGlassCompositeFragment(
+    FMScreenVaryings in [[stage_in]],
+    texture2d<float> accumulation [[texture(FMTextureIndexColor)]],
+    texture2d<float> revealage [[texture(FMTextureIndexAux)]]) {
+  uint2 pixel = uint2(in.position.xy);
+  float4 sum = accumulation.read(pixel);
+  return float4(sum.rgb / max(sum.a, 1e-5), 1.0 - revealage.read(pixel).r);
 }

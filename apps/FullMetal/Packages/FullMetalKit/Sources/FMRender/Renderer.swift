@@ -267,8 +267,7 @@
           of: uniforms, toByteOffset: index * stride, as: FMInstanceUniforms.self)
         return DrawItem(
           mesh: instance.mesh, instance: index,
-          flags: world.scene.materials[instance.material].flags,
-          position: instance.model.translation)
+          flags: world.scene.materials[instance.material].flags)
       }
     }
 

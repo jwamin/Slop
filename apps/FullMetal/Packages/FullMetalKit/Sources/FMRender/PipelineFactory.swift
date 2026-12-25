@@ -5,8 +5,11 @@
   struct PipelineFactory {
     enum Blending {
       case opaque
-      /// Source-over alpha into attachment 0; other attachments are not written.
-      case overScene
+      /// Source-over alpha.
+      case alpha
+      /// Weighted blended transparency: attachment 0 adds, attachment 1 multiplies by one
+      /// minus the source.
+      case accumulateTransparency
     }
 
     private let compiler: any MTL4Compiler
@@ -28,16 +31,21 @@
       for (index, format) in colorFormats.enumerated() {
         let attachment = descriptor.colorAttachments[index]
         attachment?.pixelFormat = format
-        guard blending == .overScene else { continue }
-        if index == 0 {
-          attachment?.blendingState = .enabled
+        switch blending {
+        case .opaque:
+          continue
+        case .alpha:
           attachment?.sourceRGBBlendFactor = .sourceAlpha
           attachment?.destinationRGBBlendFactor = .oneMinusSourceAlpha
           attachment?.sourceAlphaBlendFactor = .one
           attachment?.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        } else {
-          attachment?.writeMask = []
+        case .accumulateTransparency:
+          attachment?.sourceRGBBlendFactor = index == 0 ? .one : .zero
+          attachment?.destinationRGBBlendFactor = index == 0 ? .one : .oneMinusSourceColor
+          attachment?.sourceAlphaBlendFactor = index == 0 ? .one : .zero
+          attachment?.destinationAlphaBlendFactor = index == 0 ? .one : .oneMinusSourceAlpha
         }
+        attachment?.blendingState = .enabled
       }
       return try compiler.makeRenderPipelineState(descriptor: descriptor)
     }

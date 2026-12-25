@@ -17,8 +17,6 @@
     /// Index into the instance buffer, passed to shaders as `instance_id`.
     var instance: Int
     var flags: UInt32
-    /// World position of the instance's origin, for sorting.
-    var position: SIMD3<Float>
 
     var isGlass: Bool { flags & UInt32(FMMaterialFlagGlass) != 0 }
     var isTwoSided: Bool { flags & UInt32(FMMaterialFlagFoliage) != 0 }
@@ -76,8 +74,7 @@
         items.append(
           DrawItem(
             mesh: instance.mesh, instance: index,
-            flags: scene.materials[instance.material].flags,
-            position: instance.transform.translation))
+            flags: scene.materials[instance.material].flags))
       }
       staticItems = items
 
