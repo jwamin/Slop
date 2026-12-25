@@ -54,7 +54,8 @@ struct MenuScaffold<Tall: View, Short: View>: View {
 
 /// A screen heading on its own colour block. It steps down a size, then wraps, to fit.
 struct HeaderBlock: View {
-  let title: LocalizedStringKey
+  /// Already localised; see `AppScreen.heading`.
+  let title: String
   let fill: Swatch
   var symbol: String?
   var role = TextRole.title

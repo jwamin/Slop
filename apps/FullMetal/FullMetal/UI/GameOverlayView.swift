@@ -5,11 +5,14 @@ import SwiftUI
 ///
 /// State in, actions out: it holds no game state. Controller and keyboard input go through
 /// `MenuSelection.handle(_:on:devices:)`; clicks and touches call `perform` directly.
+///
+/// The owner stores the selection; this view resets it, so keep the view on screen in every
+/// app state, including `.playing`.
 struct GameOverlayView: View {
   let screen: AppScreen
   let devices: InputDevices
   let hud: HUDState
-  let selection: MenuSelection
+  @Binding var selection: MenuSelection
   let perform: (MenuAction) -> Void
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,6 +37,8 @@ struct GameOverlayView: View {
       .environment(\.interfaceScale, InterfaceScale(window: proxy.size))
     }
     .animation(reduceMotion ? nil : .easeOut(duration: Motion.quick), value: screen)
+    .onChange(of: screen) { selection.reset() }
+    .onChange(of: devices.isPlayable) { selection.reset() }
     .onChange(of: spoken) { old, new in
       // One message, so a reconnect does not cut itself off.
       if let message = Announcement.message(from: old, to: new, devices: devices) {
@@ -43,7 +48,7 @@ struct GameOverlayView: View {
   }
 
   private var spoken: Announcement.State {
-    Announcement.State(missing: devices.missing, selected: selectedTitle)
+    Announcement.State(heading: screen.heading, missing: devices.missing, selected: selectedTitle)
   }
 
   private var selectedTitle: String? {
@@ -55,36 +60,36 @@ struct GameOverlayView: View {
 #Preview("Title") {
   GameOverlayView(
     screen: .title, devices: InputDevices(hasGamepad: true), hud: HUDState(),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }
 
 #Preview("Connect input") {
   GameOverlayView(
     screen: .connectInput, devices: InputDevices(hasKeyboard: true), hud: HUDState(),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }
 
 #Preview("HUD") {
   GameOverlayView(
     screen: .playing, devices: InputDevices(hasGamepad: true),
     hud: HUDState(ammo: 9, magazineSize: 12, enemiesRemaining: 4),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }
 
 #Preview("Paused") {
   GameOverlayView(
     screen: .paused, devices: InputDevices(), hud: HUDState(),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }
 
 #Preview("Won") {
   GameOverlayView(
     screen: .ended(won: true), devices: InputDevices(hasGamepad: true), hud: HUDState(),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }
 
 #Preview("Unsupported") {
   GameOverlayView(
     screen: .unsupported, devices: InputDevices(), hud: HUDState(),
-    selection: MenuSelection(), perform: { _ in })
+    selection: .constant(MenuSelection()), perform: { _ in })
 }

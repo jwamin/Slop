@@ -42,7 +42,8 @@ struct TitleView: View {
 
   private var header: some View {
     HeaderBlock(
-      title: "FULLMETAL", fill: Palette.cream, role: scaled.isCompact ? .title : .hero,
+      title: AppScreen.title.heading ?? "", fill: Palette.cream,
+      role: scaled.isCompact ? .title : .hero,
       maximumLines: 1)
   }
 

@@ -149,9 +149,17 @@ struct OverlayLogicTests {
 
   @Test func reconnectIsOneAnnouncement() {
     let message = Announcement.message(
-      from: .init(missing: [.gamepad], selected: nil),
-      to: .init(missing: [], selected: "Resume"), devices: pad)
+      from: .init(heading: "Paused", missing: [.gamepad], selected: nil),
+      to: .init(heading: "Paused", missing: [], selected: "Resume"), devices: pad)
     #expect(message == "Controls connected. Resume")
+  }
+
+  @Test func arrivingOnAScreenAnnouncesItsHeading() {
+    let message = Announcement.message(
+      from: .init(heading: AppScreen.playing.heading, missing: [], selected: nil),
+      to: .init(heading: AppScreen.ended(won: true).heading, missing: [], selected: "Restart"),
+      devices: pad)
+    #expect(message == "Island saved! Restart")
   }
 
   @Test func textPairsMeetContrast() {

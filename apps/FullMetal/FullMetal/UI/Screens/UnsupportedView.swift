@@ -1,3 +1,4 @@
+import FMCore
 import SwiftUI
 
 struct UnsupportedView: View {
@@ -18,7 +19,8 @@ struct UnsupportedView: View {
     VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
       RingMark().frame(width: scaled(Size.mark), height: scaled(Size.mark))
       HeaderBlock(
-        title: "Can't run here", fill: Palette.tomato, symbol: "exclamationmark.triangle.fill",
+        title: AppScreen.unsupported.heading ?? "", fill: Palette.tomato,
+        symbol: "exclamationmark.triangle.fill",
         role: scaled.isCompact ? .heading : .title)
       HintBlock(text: reason)
         .frame(maxWidth: scaled(Size.menuWidth))

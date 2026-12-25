@@ -58,7 +58,7 @@ struct ScreenshotTests {
         let view = ZStack {
           backdrop.color
           GameOverlayView(
-            screen: screen, devices: devices, hud: state, selection: MenuSelection(),
+            screen: screen, devices: devices, hud: state, selection: .constant(MenuSelection()),
             perform: { _ in })
         }
         .frame(width: size.width, height: size.height)
@@ -107,7 +107,7 @@ struct ScreenshotTests {
               }
             }
             let view = GameOverlayView(
-              screen: screen, devices: devices, hud: HUDState(), selection: selection,
+              screen: screen, devices: devices, hud: HUDState(), selection: .constant(selection),
               perform: { _ in }
             )
             .background(Swatch(0xE8D3A2).color)

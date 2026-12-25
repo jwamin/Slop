@@ -50,6 +50,12 @@ struct MenuSelection: Equatable {
   private var wasPlayable = true
   private var row: Int?
 
+  /// Forgets the highlight. `GameOverlayView` calls this whenever the screen or
+  /// `devices.isPlayable` changes, so nothing carries over to the next visit.
+  mutating func reset() {
+    self = MenuSelection()
+  }
+
   static var usesAccessibilityText: Bool {
     #if canImport(UIKit)
       UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory

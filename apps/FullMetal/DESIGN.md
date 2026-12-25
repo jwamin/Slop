@@ -54,5 +54,11 @@ from the printed folder into `AppIcon.appiconset`.
 ## Wiring
 
 `GameOverlayView(screen:devices:hud:selection:perform:)` draws every screen over the world.
-The owner keeps a `MenuSelection` and passes each `MenuCommand` to
-`selection.handle(_:on:devices:)`, sending any returned `MenuAction` to `AppState`.
+
+- The owner stores one `MenuSelection` and passes it as a `Binding`. For each `MenuCommand`
+  it calls `selection.handle(_:on:devices:)` and sends any returned `MenuAction` to `AppState`.
+- The view calls `selection.reset()` itself whenever `screen` or `devices.isPlayable` changes.
+  Keep it in the hierarchy in every state, including `.playing`, or those changes are missed.
+  Do not process a menu command in the same pass as the change that opened the screen.
+- `.back` on pause returns `.resume`; if the same button also sets `InputFrame.pause`, act on
+  only one of them.

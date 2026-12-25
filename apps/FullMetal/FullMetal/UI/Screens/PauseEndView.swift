@@ -50,19 +50,16 @@ struct PauseEndView: View {
     DevicePanel(devices: devices, isCompact: scaled.isCompact)
   }
 
-  @ViewBuilder private var header: some View {
-    let role: TextRole = scaled.isCompact ? .title : .hero
-    switch screen {
-    case .ended(won: true):
-      HeaderBlock(
-        title: "Island saved!", fill: Palette.mint, symbol: "flag.checkered", role: role)
-    case .ended(won: false):
-      HeaderBlock(
-        title: "Overrun!", fill: Palette.tomato, symbol: "bolt.trianglebadge.exclamationmark.fill",
-        role: role)
-    default:
-      HeaderBlock(title: "Paused", fill: Palette.sunny, symbol: "pause.fill", role: role)
-    }
+  private var header: some View {
+    let (fill, symbol): (Swatch, String) =
+      switch screen {
+      case .ended(won: true): (Palette.mint, "flag.checkered")
+      case .ended(won: false): (Palette.tomato, "bolt.trianglebadge.exclamationmark.fill")
+      default: (Palette.sunny, "pause.fill")
+      }
+    return HeaderBlock(
+      title: screen.heading ?? "", fill: fill, symbol: symbol,
+      role: scaled.isCompact ? .title : .hero)
   }
 
   private var menu: some View {

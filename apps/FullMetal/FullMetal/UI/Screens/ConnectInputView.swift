@@ -20,7 +20,7 @@ struct ConnectInputView: View {
   private var content: some View {
     VStack(spacing: scaled(scaled.isCompact ? Space.x2 : Space.x4)) {
       HeaderBlock(
-        title: "Connect your controls", fill: Palette.sunny,
+        title: AppScreen.connectInput.heading ?? "", fill: Palette.sunny,
         role: scaled.isCompact ? .heading : .title)
       DevicePanel(devices: devices)
       HintBlock(text: help)
