@@ -266,3 +266,28 @@ Note for T0: the template's entitlements file is a Protected path under this pro
 4. Multiplayer: single-player only unless you say now; adding it later changes the simulation design.
 
 Release risk: App Review's position on an iOS game that requires a controller or keyboard and mouse is [unverified]. Check before M6.
+
+## 6. Integration notes (from task and review reports)
+
+For T4b:
+- Keep `makePassDescriptor` in mind: depth is always attached, so do not sample `targets.depth` in the same pass.
+- Narrow the shared queue barrier (`beforeStages` fragment by default; a pass opts in to vertex).
+- Keep a `needsHistoryReset` flag until commit, so a throwing frame does not lose a resize reset.
+- `Renderer.draw` should check the drawable pixel format like `render(_:into:)` does.
+- Sunlit ground looks washed out; tune exposure or albedo.
+
+For T7:
+- Input: call `PlatformInput.makeInputSource()` once; `poll` every frame on every screen; capture the pointer on entering `.playing`, release on leaving, and again on each resume. One Escape sets both `pause` and `menu = [.back]`: choose fields by the screen shown before the frame and drop `menu` while playing. Send `focusLost`; send `pointerLockLost` only for locked to unavailable.
+- Audio: deliver match-end events before pausing and delay the pause about 1.5 s; old tails can carry into a new match; `init` takes about 1 s in Debug.
+- UI: ignore select for about 0.5 s on the end screen and clear held input.
+- Renderer: a GPU error is permanent (stop drawing when backgrounded, or recreate); check facade glass from inside the atrium; live resize may stutter; guard uses with `#if !targetEnvironment(simulator)`.
+- Sim: apply only un-stepped look at render rate; Debug builds may hitch from pathfinding.
+- Not yet shown: weapon clipping into walls, spawn/dying animation, muzzle flash.
+
+For T8:
+- The renderer has no `MTLFence` seam for the MetalFX scaler. Add one: the last scene pass updates it; tone map and the next frame's geometry pass wait on it.
+- MetalFX `jitterOffset` is the negated `jitter`. Keep a convergence test and a `resetHistory` test.
+- Glass writes no depth or motion; check for ghosting.
+
+For T9 (needs hardware):
+- Whether a MacBook trackpad appears as a `GCMouse`; mouse Y direction; controllers under the Mac sandbox; iPad pointer lock.
