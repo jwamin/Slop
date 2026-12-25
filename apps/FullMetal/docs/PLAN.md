@@ -278,7 +278,7 @@ For T4b:
 
 For T7:
 - Input: call `PlatformInput.makeInputSource()` once; `poll` every frame on every screen; capture the pointer on entering `.playing`, release on leaving, and again on each resume. One Escape sets both `pause` and `menu = [.back]`: choose fields by the screen shown before the frame and drop `menu` while playing. Send `focusLost`; send `pointerLockLost` only for locked to unavailable.
-- Audio: deliver match-end events before pausing and delay the pause about 1.5 s; old tails can carry into a new match; `init` takes about 1 s in Debug.
+- Audio: deliver match-end events before pausing and delay the pause about 1.5 s; old tails can carry into a new match; `init` returns at once and starts the engine in the background.
 - UI: ignore select for about 0.5 s on the end screen and clear held input. `GameOverlayView` takes `selection: $selection` (a binding) and resets it itself; keep the overlay mounted in every state, including `.playing`; do not handle menu commands in the same pass that opened the screen; never call `reset()`.
 - Sim: `Simulation.init` takes about 1.8 s in Debug. Create it once, off the main thread, and use `reset` for restarts.
 - Tests on this Mac: sandboxed launches can hang in sandbox setup when signed and ad-hoc builds share the app container. If MAC_TEST hangs before connecting, run it with `ENABLE_APP_SANDBOX=NO` and say so.
@@ -290,6 +290,11 @@ For T8:
 - The renderer has no `MTLFence` seam for the MetalFX scaler. Add one: the last scene pass updates it; tone map and the next frame's geometry pass wait on it.
 - MetalFX `jitterOffset` is the negated `jitter`. Keep a convergence test and a `resetHistory` test.
 - Glass writes no depth or motion; check for ghosting.
+
+After T7 (merged; a full live match and manual play on the Mac are still unverified):
+- `halt()` on rendering failure is only partly covered by tests; `RenderLoop` attach, detach and rebuild are untested.
+- iPhone will stay at 60 Hz without `CADisableMinimumFrameDurationOnPhone` in `Info.plist` (M4 milestone).
+- Decide before release: iOS build warns that all interface orientations must be supported unless the app requires full screen.
 
 For T9 (needs hardware):
 - Whether a MacBook trackpad appears as a `GCMouse`; mouse Y direction; controllers under the Mac sandbox; iPad pointer lock.
