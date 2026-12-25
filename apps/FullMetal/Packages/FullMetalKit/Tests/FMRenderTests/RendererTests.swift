@@ -55,8 +55,12 @@
       let image = try harness.read(output, as: UInt32.self)
       let lit = image.texels.count { $0 & 0x00ff_ffff != 0 }
       #expect(lit > image.texels.count * 9 / 10)
-      let color = pixel(image, sky)
-      #expect(color.z > color.x, "\(color)")
+      // Clouds are near white, so look for blue between them along the top of the picture.
+      let blueness = stride(from: 0.02, to: 1, by: 0.02).map { u in
+        let color = pixel(image, (u: u, v: sky.v))
+        return color.z - color.x
+      }
+      #expect(try #require(blueness.max()) > 30, "\(blueness)")
     }
 
     /// Two overlapping panes of glass merged into one mesh, and a foliage card seen from

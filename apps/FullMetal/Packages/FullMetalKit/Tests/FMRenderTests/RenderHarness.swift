@@ -11,7 +11,8 @@
 
   /// Package tests have no app bundle, so they compile the app's shader sources themselves.
   enum ShaderSources {
-    static func makeLibrary(device: any MTLDevice) throws -> any MTLLibrary {
+    /// `extra` is appended, for kernels a test needs to call shader functions.
+    static func makeLibrary(device: any MTLDevice, extra: String = "") throws -> any MTLLibrary {
       var root = URL(filePath: #filePath)
       for _ in 0..<5 { root.deleteLastPathComponent() }
       let header = root.appending(
@@ -25,7 +26,7 @@
         .sorted { a, b in a == "FMCommon.h" || (b != "FMCommon.h" && a < b) }
       let local = headers + names.filter { $0.hasSuffix(".metal") }
       let files = [header] + local.map { shaders.appending(path: $0) }
-      let source = try files.map { try String(contentsOf: $0, encoding: .utf8) }
+      let source = try (files.map { try String(contentsOf: $0, encoding: .utf8) } + [extra])
         .joined(separator: "\n")
         .split(separator: "\n", omittingEmptySubsequences: false)
         .filter { !$0.hasPrefix("#include \"") && !$0.hasPrefix("#pragma once") }
