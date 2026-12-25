@@ -12,6 +12,10 @@ public final class SynthGameAudio: GameAudio {
   static let worldVoiceCount = 16
   static let flatVoiceCount = 6
   static let surfVoiceCount = 4
+  /// A surf voice moves only to a point nearer than this fraction of its current distance.
+  private static let surfSwitchRatio: Float = 0.85
+  private static let surfFadeDuration = 0.25
+  private static let surfVolume: Float = 0.6
 
   private let engine = AVAudioEngine()
   private let environment = AVAudioEnvironmentNode()
@@ -31,8 +35,14 @@ public final class SynthGameAudio: GameAudio {
   private let surfPlayers: [AVAudioPlayerNode]
   private(set) var worldVoices = VoicePool(count: worldVoiceCount)
   private(set) var flatVoices = VoicePool(count: flatVoiceCount)
-  /// The index in `surfPoints` each surf player is looping at.
+  /// The index in `surfPoints` each surf voice belongs at.
   private(set) var surfAssignments = [Int?](repeating: nil, count: surfVoiceCount)
+  /// The point each surf player is looping at; it trails the assignment while fading out.
+  private var surfSounding = [Int?](repeating: nil, count: surfVoiceCount)
+  private var surfGains = [Float](repeating: 0, count: surfVoiceCount)
+  private var lastSurfTime = 0.0
+  /// True while the engine is paused by `setPaused`, so its schedules are still wanted.
+  private var isEnginePaused = false
 
   /// False if the engine refused a connection, which leaves the game silent.
   private var isGraphBuilt = false
@@ -63,7 +73,8 @@ public final class SynthGameAudio: GameAudio {
     // Rotating the loop keeps neighbouring emitters from swelling in step.
     let surf = SoundSynthesizer.samples(for: .surf)
     surfBuffers = (0..<Self.surfVoiceCount).compactMap { voice in
-      let offset = surf.count * voice / Self.surfVoiceCount
+      // The loop holds two swells, so the offsets spread over half of it.
+      let offset = surf.count * voice / (2 * Self.surfVoiceCount)
       return Self.buffer(Array(surf[offset...] + surf[..<offset]), format: format)
     }
     worldPlayers = (0..<Self.worldVoiceCount).map { _ in AVAudioPlayerNode() }
@@ -89,15 +100,18 @@ public final class SynthGameAudio: GameAudio {
       for player in allPlayers {
         player.pause()
       }
+      if engine.isRunning {
+        engine.pause()
+        isEnginePaused = true
+      }
     } else {
       if let pauseStart {
         pausedTotal += clock.now - pauseStart
       }
       pauseStart = nil
-      if engine.isRunning {
-        for player in allPlayers {
-          try? player.playAudio()
-        }
+      if isEnginePaused {
+        isEnginePaused = false
+        resumeEngine()
       } else {
         startIfNeeded()
       }
@@ -109,7 +123,8 @@ public final class SynthGameAudio: GameAudio {
     startIfNeeded()
     guard engine.isRunning else { return }
     moveListener(to: listener)
-    updateSurf(listener: listener.position)
+    assignSurf(listener: listener.position)
+    updateSurf()
     for event in events {
       play(SoundCue(event))
     }
@@ -147,6 +162,9 @@ public final class SynthGameAudio: GameAudio {
       player = flatPlayers[index]
     }
     player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+    if !player.isPlaying {
+      try? player.playAudio()
+    }
   }
 
   private func moveListener(to pose: CameraPose) {
@@ -157,27 +175,64 @@ public final class SynthGameAudio: GameAudio {
       forward: Self.point(forward), up: Self.point(up))
   }
 
-  /// Loops surf at the points nearest the listener, leaving voices already there untouched.
-  private func updateSurf(listener: SIMD3<Float>) {
-    let nearest = surfPoints.indices
-      .sorted {
-        simd_distance_squared(surfPoints[$0], listener)
-          < simd_distance_squared(surfPoints[$1], listener)
-      }
-      .prefix(Self.surfVoiceCount)
-    var waiting = nearest.filter { !surfAssignments.contains($0) }
-    for voice in surfAssignments.indices {
-      if let point = surfAssignments[voice], nearest.contains(point) { continue }
-      guard !waiting.isEmpty else { continue }
-      let point = waiting.removeFirst()
-      let player = surfPlayers[voice]
-      player.stop()
-      player.position = Self.point(surfPoints[point])
-      player.scheduleBuffer(surfBuffers[voice], at: nil, options: .loops, completionHandler: nil)
-      // A voice that did not start stays unassigned, so the next frame retries it.
-      let started: Void? = try? player.playAudio()
-      surfAssignments[voice] = started == nil ? nil : point
+  // MARK: - Surf
+
+  /// Gives the voices the points nearest the listener, keeping each where it is unless another
+  /// point is clearly nearer.
+  private func assignSurf(listener: SIMD3<Float>) {
+    func distance(_ point: Int) -> Float {
+      simd_distance(surfPoints[point], listener)
     }
+    var unused = surfPoints.indices
+      .filter { !surfAssignments.contains($0) }
+      .sorted { distance($0) < distance($1) }
+    for voice in surfAssignments.indices where surfAssignments[voice] == nil && !unused.isEmpty {
+      surfAssignments[voice] = unused.removeFirst()
+    }
+    while let nearest = unused.first {
+      let farthest = surfAssignments.enumerated()
+        .compactMap { voice, point in point.map { (voice: voice, distance: distance($0)) } }
+        .max { $0.distance < $1.distance }
+      guard let farthest, distance(nearest) < farthest.distance * Self.surfSwitchRatio else {
+        break
+      }
+      surfAssignments[farthest.voice] = unused.removeFirst()
+    }
+  }
+
+  /// Starts idle voices, and fades a reassigned one out before moving it and fading it back in.
+  private func updateSurf() {
+    let now = currentTime
+    let step = Float(min(max(now - lastSurfTime, 0), 0.1) / Self.surfFadeDuration)
+    lastSurfTime = now
+    for voice in surfAssignments.indices {
+      guard let target = surfAssignments[voice] else { continue }
+      if surfSounding[voice] == nil {
+        startSurf(voice, at: target, gain: 1)
+      } else if surfSounding[voice] == target {
+        setSurfGain(min(surfGains[voice] + step, 1), voice: voice)
+      } else if surfGains[voice] > step {
+        setSurfGain(surfGains[voice] - step, voice: voice)
+      } else {
+        startSurf(voice, at: target, gain: 0)
+      }
+    }
+  }
+
+  /// A voice that fails to start is left silent and retried by the next update.
+  private func startSurf(_ voice: Int, at point: Int, gain: Float) {
+    let player = surfPlayers[voice]
+    player.stop()
+    player.position = Self.point(surfPoints[point])
+    setSurfGain(gain, voice: voice)
+    player.scheduleBuffer(surfBuffers[voice], at: nil, options: .loops, completionHandler: nil)
+    let started: Void? = try? player.playAudio()
+    surfSounding[voice] = started == nil ? nil : point
+  }
+
+  private func setSurfGain(_ gain: Float, voice: Int) {
+    surfGains[voice] = gain
+    surfPlayers[voice].volume = Self.surfVolume * gain
   }
 
   // MARK: - Engine
@@ -205,9 +260,6 @@ public final class SynthGameAudio: GameAudio {
     attenuation.maximumDistance = 80
     // Headroom for overlapping voices; the limiter catches the rest.
     bus.outputVolume = 0.6
-    for player in surfPlayers {
-      player.volume = 0.6
-    }
   }
 
   /// Starts the engine at launch, and again after an interruption or output change stops it.
@@ -227,8 +279,29 @@ public final class SynthGameAudio: GameAudio {
     worldVoices.releaseAll()
     flatVoices.releaseAll()
     surfAssignments = surfAssignments.map { _ in nil }
+    surfSounding = surfSounding.map { _ in nil }
     for player in worldPlayers + flatPlayers {
       try? player.playAudio()
+    }
+  }
+
+  /// Continues after `setPaused`. One-shots carry on where they paused. Surf is scheduled
+  /// again, in case the system dropped it while the engine was paused.
+  private func resumeEngine() {
+    do {
+      try activateSession()
+      try engine.start()
+    } catch {
+      // The next update finds the engine stopped and restarts it from scratch.
+      return
+    }
+    for player in worldPlayers + flatPlayers {
+      try? player.playAudio()
+    }
+    for voice in surfSounding.indices {
+      if let point = surfSounding[voice] {
+        startSurf(voice, at: point, gain: surfGains[voice])
+      }
     }
   }
 

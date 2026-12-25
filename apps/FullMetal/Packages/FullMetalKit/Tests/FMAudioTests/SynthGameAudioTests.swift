@@ -17,7 +17,7 @@ private func level(surfPoints: [SIMD3<Float>] = []) -> LevelData {
 @MainActor
 private struct Harness {
   let audio: SynthGameAudio
-  private let engine: AVAudioEngine
+  let engine: AVAudioEngine
 
   init(surfPoints: [SIMD3<Float>] = []) throws {
     var captured: AVAudioEngine?
@@ -119,11 +119,68 @@ func eventRendersAudibly(event: GameEvent) throws {
   #expect(peak(try harness.render(2).left) > 0.005)
 
   harness.audio.setPaused(true)
+  #expect(!harness.engine.isRunning)
   harness.audio.update(listener: listener, events: [.matchWon])
-  // The first frames may still carry what the effects had buffered.
-  _ = try harness.render(0.2)
-  #expect(peak(try harness.render(1).left) < 0.001)
+  #expect(!harness.engine.isRunning)
+  #expect(harness.audio.flatVoices.busyCount(at: harness.audio.currentTime) == 0)
 
   harness.audio.setPaused(false)
+  #expect(harness.engine.isRunning)
   #expect(peak(try harness.render(1).left) > 0.005)
+}
+
+@MainActor
+@Test func pausedSoundContinuesOnResume() throws {
+  let harness = try Harness()
+  harness.audio.update(listener: listener, events: [.matchWon])
+  _ = try harness.render(0.3)
+  harness.audio.setPaused(true)
+  harness.audio.setPaused(false)
+  #expect(peak(try harness.render(0.4).left) > 0.02)
+}
+
+@MainActor
+@Test func stoppedEngineRestartsWithSurfAndSounds() throws {
+  let harness = try Harness(surfPoints: [SIMD3(0, 0, -3)])
+  harness.audio.update(listener: listener, events: [])
+  _ = try harness.render(1)
+
+  harness.engine.stop()
+  harness.audio.update(listener: listener, events: [.matchWon])
+  #expect(harness.engine.isRunning)
+  #expect(harness.audio.flatVoices.busyCount(at: harness.audio.currentTime) == 1)
+  #expect(peak(try harness.render(0.5).left) > 0.02)
+  _ = try harness.render(2)
+  #expect(peak(try harness.render(1).left) > 0.005)
+}
+
+@MainActor
+@Test func stopWhilePausedKeepsSurf() throws {
+  let harness = try Harness(surfPoints: [SIMD3(0, 0, -3)])
+  harness.audio.update(listener: listener, events: [])
+  _ = try harness.render(1)
+  harness.audio.setPaused(true)
+  harness.engine.stop()
+  harness.audio.setPaused(false)
+  harness.audio.update(listener: listener, events: [])
+  #expect(peak(try harness.render(2).left) > 0.005)
+}
+
+@MainActor
+@Test func surfVoiceMovesOnlyToAClearlyNearerPoint() throws {
+  // Four points at the listener's side and a fifth further along +x.
+  let points = [0, 0.1, 0.2, 0.3, 20].map { SIMD3<Float>($0, 1.65, 0) }
+  let harness = try Harness(surfPoints: points)
+  func assigned(listenerX: Float) throws -> Set<Int> {
+    let pose = CameraPose(position: SIMD3(listenerX, 1.65, 0))
+    harness.audio.update(listener: pose, events: [])
+    _ = try harness.render(0.1)
+    return Set(harness.audio.surfAssignments.compactMap { $0 })
+  }
+  #expect(try assigned(listenerX: 0) == [0, 1, 2, 3])
+  // Point 4 is now slightly nearer than point 0, but not clearly.
+  #expect(try assigned(listenerX: 10.5) == [0, 1, 2, 3])
+  #expect(try assigned(listenerX: 12) == [1, 2, 3, 4])
+  // Back across the boundary by a little: no switch back.
+  #expect(try assigned(listenerX: 9.5) == [1, 2, 3, 4])
 }
