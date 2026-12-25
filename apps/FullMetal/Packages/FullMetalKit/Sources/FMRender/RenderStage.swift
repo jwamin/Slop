@@ -13,6 +13,9 @@
     let dynamicItems: [DrawItem]
     /// True on the first frame, after a restart and after a resize.
     let resetHistory: Bool
+    /// Orders work outside the queue's barriers, such as MetalFX's, against the passes.
+    /// Every pass that writes a scene target updates it through `endScenePass`.
+    let fence: any MTLFence
     /// Has the frame, geometry and environment buffers bound. Passes may rebind any index:
     /// Metal captures the table at each draw.
     let arguments: any MTL4ArgumentTable
@@ -32,7 +35,7 @@
   /// A pass that draws over the opaque scene and sky, before the image is resolved.
   ///
   /// Metal 4 tracks no hazards: `encode` must begin each of its encoders with the queue
-  /// barriers it needs, and add what it allocates to the renderer's `Residency`.
+  /// barriers it needs, end those that write scene targets with `endScenePass`, and add what it allocates to the renderer's `Residency`.
   protocol RenderStage: AnyObject {
     /// Called whenever the render targets are recreated, while the GPU is idle.
     func resize(to size: SIMD2<Int>, residency: Residency) throws

@@ -61,7 +61,7 @@
       descriptor.colorAttachments[0].loadAction = .load
       descriptor.colorAttachments[0].storeAction = .store
       let encoder = try commandBuffer.makeSceneEncoder(descriptor, label: "glass composite")
-      defer { encoder.endEncoding() }
+      defer { encoder.endScenePass(context) }
       context.arguments.setTexture(accumulation.gpuResourceID, index: FMTextureIndexColor)
       context.arguments.setTexture(revealage.gpuResourceID, index: FMTextureIndexAux)
       encoder.setArgumentTable(context.arguments, stages: [.vertex, .fragment])
@@ -86,7 +86,7 @@
       descriptor.depthAttachment.storeAction = .store
 
       let encoder = try commandBuffer.makeSceneEncoder(descriptor, label: "glass")
-      defer { encoder.endEncoding() }
+      defer { encoder.endScenePass(context) }
       context.bindSceneBuffers()
       encoder.setArgumentTable(context.arguments, stages: [.vertex, .fragment])
       encoder.setFrontFacing(.counterClockwise)

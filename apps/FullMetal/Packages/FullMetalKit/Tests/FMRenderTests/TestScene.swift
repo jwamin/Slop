@@ -86,11 +86,12 @@ enum TestScene {
 
   static func makeFrame(
     yaw: Float = 0, pitch: Float = 0, position: SIMD3<Float> = eye,
-    snapshot: WorldSnapshot = makeSnapshot(), time: Double = 0
+    snapshot: WorldSnapshot = makeSnapshot(), time: Double = 0,
+    settings: RenderSettings = RenderSettings(upscaling: .native)
   ) -> RenderFrame {
     RenderFrame(
       snapshot: snapshot, camera: CameraPose(position: position, yaw: yaw, pitch: pitch),
-      time: time)
+      time: time, settings: settings)
   }
 
   private static func material(

@@ -12,7 +12,7 @@
       case accumulateTransparency
     }
 
-    private let compiler: any MTL4Compiler
+    let compiler: any MTL4Compiler
     private let library: any MTLLibrary
 
     init(device: any MTLDevice, library: any MTLLibrary) throws {
