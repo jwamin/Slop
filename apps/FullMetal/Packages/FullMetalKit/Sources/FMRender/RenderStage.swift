@@ -9,6 +9,10 @@
     let frameAddress: MTLGPUAddress
     let targets: FrameTargets
     let scene: SceneBuffers
+    /// The static items in view.
+    let staticItems: [DrawItem]
+    /// The point lights in view, `uniforms.pointLightCount` of them.
+    let lightsAddress: MTLGPUAddress
     let dynamicInstances: any MTLBuffer
     let dynamicItems: [DrawItem]
     /// True on the first frame, after a restart and after a resize.
@@ -25,7 +29,7 @@
       arguments.setAddress(frameAddress, index: FMBufferIndexFrame)
       arguments.setAddress(scene.vertices.gpuAddress, index: FMBufferIndexVertices)
       arguments.setAddress(scene.materials.gpuAddress, index: FMBufferIndexMaterials)
-      arguments.setAddress(scene.pointLights.gpuAddress, index: FMBufferIndexPointLights)
+      arguments.setAddress(lightsAddress, index: FMBufferIndexPointLights)
       arguments.setAddress(scene.water.gpuAddress, index: FMBufferIndexWater)
       arguments.setAddress(scene.terrain.gpuAddress, index: FMBufferIndexTerrain)
       arguments.setAddress(scene.heights.gpuAddress, index: FMBufferIndexHeights)

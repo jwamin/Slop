@@ -32,7 +32,7 @@
 
       encoder.setRenderPipelineState(opaque)
       encoder.setDepthStencilState(writeDepth)
-      encoder.draw(context.scene.staticItems, instances: context.scene.staticInstances, context)
+      encoder.draw(context.staticItems, instances: context.scene.staticInstances, context)
       encoder.draw(context.dynamicItems, instances: context.dynamicInstances, context)
 
       encoder.setRenderPipelineState(sky)
@@ -48,14 +48,26 @@
       _ items: [DrawItem], instances: any MTLBuffer, _ context: FrameContext
     ) {
       context.arguments.setAddress(instances.gpuAddress, index: FMBufferIndexInstances)
-      for item in items where !item.isGlass {
+      // Neighbouring entries that place the same mesh alike are drawn together.
+      var index = items.startIndex
+      while index < items.endIndex {
+        let item = items[index]
+        var count = 1
+        while index + count < items.endIndex, items[index + count].mesh == item.mesh,
+          items[index + count].instance == item.instance + count,
+          items[index + count].flags == item.flags
+        {
+          count += 1
+        }
+        index += count
+        guard !item.isGlass else { continue }
         setCullMode(item.isTwoSided ? .none : .back)
-        draw(item, scene: context.scene)
+        draw(item, scene: context.scene, count: count)
       }
     }
 
     /// Draws one item. The caller has bound its instance buffer.
-    func draw(_ item: DrawItem, scene: SceneBuffers) {
+    func draw(_ item: DrawItem, scene: SceneBuffers, count: Int = 1) {
       let range = scene.ranges[item.mesh]
       guard range.indexCount > 0 else { return }
       let offset = range.firstIndex * MemoryLayout<UInt32>.stride
@@ -63,7 +75,7 @@
         primitiveType: .triangle, indexCount: range.indexCount, indexType: .uint32,
         indexBuffer: scene.indices.gpuAddress + UInt64(offset),
         indexBufferLength: range.indexCount * MemoryLayout<UInt32>.stride,
-        instanceCount: 1, baseVertex: range.baseVertex, baseInstance: item.instance)
+        instanceCount: count, baseVertex: range.baseVertex, baseInstance: item.instance)
     }
   }
 
