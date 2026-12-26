@@ -1,27 +1,30 @@
 import FMCore
 import simd
 
-/// The beach, forecourt and courtyard garden.
+/// The beach all round the island, the forecourt and the atria.
 enum Outdoors {
   private static let floorY = Layout.floorY
+  /// The walk from the beach to each atrium, between these distances from the centre.
+  private static let walk: ClosedRange<Float> = 82.5...105
 
   static func build(
     _ scene: inout SceneBuilder, terrain: Terrain, plants: Vegetation,
     generator: inout SeededGenerator, seed: UInt64
   ) {
-    beach(&scene, terrain: terrain, plants: plants, generator: &generator, seed: seed)
+    boardwalks(&scene, terrain: terrain)
+    palmsAndRocks(&scene, terrain: terrain, plants: plants, generator: &generator, seed: seed)
+    duneGrass(&scene, terrain: terrain, generator: &generator, seed: seed)
     forecourt(&scene, plants: plants)
     atriumFittings(&scene, plants: plants)
-    courtyard(&scene, plants: plants, generator: &generator)
-    ridge(&scene, terrain: terrain, plants: plants, generator: &generator)
   }
 
-  private static func ground(_ terrain: Terrain, _ x: Float, _ z: Float) -> SIMD3<Float> {
+  static func ground(_ terrain: Terrain, _ x: Float, _ z: Float) -> SIMD3<Float> {
     SIMD3(x, terrain.heightfield.height(x: x, z: z), z)
   }
 
-  private static func tuft(
-    _ scene: inout SceneBuilder, at base: SIMD3<Float>, generator: inout SeededGenerator
+  static func tuft(
+    _ scene: inout SceneBuilder, at base: SIMD3<Float>, generator: inout SeededGenerator,
+    material: Material = .grassBlade
   ) {
     for _ in 0..<7 {
       let angle = generator.float(in: 0...6.28)
@@ -31,108 +34,169 @@ enum Outdoors {
       let tip =
         root + out * generator.float(in: 0.05...0.25)
         + SIMD3(0, generator.float(in: 0.25...0.6), 0)
-      scene[.grassBlade].triangle(root - side, root + side, tip, outward: out + SIMD3(0, 1, 0))
+      scene[material].triangle(root - side, root + side, tip, outward: out + SIMD3(0, 1, 0))
     }
   }
 
-  private static func beach(
+  /// How far a point is from the middle of the nearest boardwalk, sideways, in metres.
+  private static func besideWalk(_ p: SIMD3<Float>) -> Float {
+    let offset = SIMD2(p.x, p.z) - Layout.ringCenter
+    return min(abs(offset.x), abs(offset.y))
+  }
+
+  private static func isNearSpawn(_ p: SIMD3<Float>, within distance: Float) -> Bool {
+    Layout.enemySpawns.contains { simd_distance($0, SIMD2(p.x, p.z)) < distance }
+  }
+
+  private static func boardwalks(_ scene: inout SceneBuilder, terrain: Terrain) {
+    let center = Layout.ringCenter
+    let (near, far) = (walk.lowerBound, walk.upperBound)
+    // Boardwalks from the sand to the four entrances, lying on the terrain triangles.
+    let strips: [(ClosedRange<Float>, ClosedRange<Float>)] = [
+      (center.x - 3...center.x + 3, center.y - far...center.y - near),
+      (center.x - 3...center.x + 3, center.y + near...center.y + far),
+      (center.x - far...center.x - near, center.y - 3...center.y + 3),
+      (center.x + near...center.x + far, center.y - 3...center.y + 3),
+    ]
+    for (x, z) in strips {
+      terrain.addOverlay(.timber, x: x, z: z, lift: 0.018, to: &scene)
+    }
+    for turn in Layout.quarters {
+      let along = SIMD3(cos(turn), 0, sin(turn))
+      for radius in stride(from: Float(88.5), through: 103.5, by: 5) {
+        for side: Float in [-3.4, 3.4] {
+          let p = Layout.ring(turn, radius, 0) + along * side
+          let base = ground(terrain, p.x, p.z)
+          scene.pillar(.frame, base: base, radius: 0.09, height: 1, surface: .metal, sides: 8)
+          scene[.lamp].ellipsoid(
+            center: base + SIMD3(0, 1.08, 0), radii: SIMD3(repeating: 0.11), sides: 8, stacks: 5)
+        }
+      }
+    }
+  }
+
+  private static func palmsAndRocks(
     _ scene: inout SceneBuilder, terrain: Terrain, plants: Vegetation,
     generator: inout SeededGenerator, seed: UInt64
   ) {
-    // Boardwalk from the sand up to the main entrance, lying on the terrain triangles.
-    terrain.addOverlay(.timber, x: -3...3, z: -45 ... -22.5, lift: 0.018, to: &scene)
-    for z in stride(from: Float(-43.5), through: -28.5, by: 5) {
-      for x: Float in [-3.4, 3.4] {
-        let base = ground(terrain, x, z)
-        scene.pillar(.frame, base: base, radius: 0.09, height: 1, surface: .metal, sides: 8)
-        scene[.lamp].ellipsoid(
-          center: base + SIMD3(0, 1.08, 0), radii: SIMD3(repeating: 0.11), sides: 8, stacks: 5)
-      }
-    }
-
+    // The northern beach, where the match starts, is arranged by hand.
     let palms: [(Float, Float)] = [
       (-45, -38), (-37, -33), (-26, -40), (-15, -31), (14, -33), (23, -40), (36, -31), (47, -37),
-      (-59, -18), (-62, 4), (-56, 24), (58, -20), (63, 2), (55, 26),
     ]
     for (x, z) in palms {
       plants.palm(
         &scene, at: ground(terrain, x, z), yaw: generator.float(in: 0...6.28),
         scale: generator.float(in: 0.85...1.2))
     }
-
     let rocks: [(Float, Float, Float)] = [
       (-19, -44, 1.9), (-16.6, -45.5, 1), (21, -46, 1.5), (31, -51, 2.6), (34, -48, 1.3),
       (-38, -50, 2.2), (-52, -44, 3), (53, -47, 3.2), (-11, -36, 0.9), (12, -41, 1),
-      (-68, -28, 3.4), (68, -30, 3),
     ]
     for (index, rock) in rocks.enumerated() {
       plants.rock(
         &scene, at: ground(terrain, rock.0, rock.1), variant: index,
         yaw: generator.float(in: 0...6.28), size: rock.2)
     }
+    // Round the rest of the coast, loose groups of both.
+    let north: Float = 0.55
+    for i in 0..<80 {
+      let angle = north + (Float(i) + generator.float(in: 0...0.9)) / 80 * (2 * .pi - 2 * north)
+      let shore = Terrain.shoreRadius(angle, seed: seed)
+      let radius = generator.float(in: 89...(shore - 8))
+      let p = Layout.ring(angle, radius, 0)
+      if besideWalk(p) > 6, !isNearSpawn(p, within: 3.5) {
+        plants.palm(
+          &scene, at: ground(terrain, p.x, p.z), yaw: generator.float(in: 0...6.28),
+          scale: generator.float(in: 0.8...1.25))
+      }
+    }
+    for i in 0..<56 {
+      let angle = north + (Float(i) + generator.float(in: 0...0.9)) / 56 * (2 * .pi - 2 * north)
+      let shore = Terrain.shoreRadius(angle, seed: seed)
+      let radius = shore + generator.float(in: -9...1)
+      let size = generator.float(in: 0.8...3.2)
+      let p = Layout.ring(angle, radius, 0)
+      if besideWalk(p) > 7, !isNearSpawn(p, within: size + 2.5) {
+        plants.rock(
+          &scene, at: ground(terrain, p.x, p.z), variant: i, yaw: generator.float(in: 0...6.28),
+          size: size)
+      }
+    }
+  }
 
-    // Small stones and dune grass, scattered clear of the boardwalk.
-    for i in 0..<70 {
-      let x = generator.float(in: -60...60)
-      let z = Terrain.shoreZ(x: x, seed: seed) + generator.float(in: -1...3)
-      if abs(x) > 4 {
+  /// Small stones at the waterline and dune grass behind the beach.
+  private static func duneGrass(
+    _ scene: inout SceneBuilder, terrain: Terrain, generator: inout SeededGenerator, seed: UInt64
+  ) {
+    for i in 0..<380 {
+      let angle = generator.float(in: 0...(2 * .pi))
+      let radius = Terrain.shoreRadius(angle, seed: seed) + generator.float(in: -3...1)
+      let p = Layout.ring(angle, radius, 0)
+      if besideWalk(p) > 4 {
         scene[.rock].ellipsoid(
-          center: ground(terrain, x, z),
+          center: ground(terrain, p.x, p.z),
           radii: SIMD3(0.16, 0.08, 0.12) * generator.float(in: 0.5...1.4), sides: 6, stacks: 4,
           rotation: .yaw(Float(i)))
       }
     }
-    // Extra tufts soften the line where the sand meets the grass.
-    for i in 0..<120 {
-      let x = -60 + Float(i) + generator.float(in: -0.5...0.5)
-      if abs(x) > 4.5 {
-        tuft(
-          &scene, at: ground(terrain, x, generator.float(in: -28.5 ... -25.5)),
-          generator: &generator)
-      }
-    }
-    for _ in 0..<420 {
-      let x = generator.float(in: -62...62)
-      let z = generator.float(in: -40 ... -23)
-      if abs(x) > 4.5 {
-        tuft(&scene, at: ground(terrain, x, z), generator: &generator)
+    // A line of tufts softens where the sand meets the grass, and more thin out down the beach.
+    for i in 0..<2600 {
+      let angle = generator.float(in: 0...(2 * .pi))
+      let radius =
+        i < 800 ? generator.float(in: 85.5...88.5) : generator.float(in: 86...99)
+      let p = Layout.ring(angle, radius, 0)
+      if besideWalk(p) > 4.5 {
+        tuft(&scene, at: ground(terrain, p.x, p.z), generator: &generator)
       }
     }
   }
 
   private static func forecourt(_ scene: inout SceneBuilder, plants: Vegetation) {
-    // The paved apron, 1.2 cm above the flat ground in front of the facade.
-    let y = floorY + 0.012
-    let edge = Layout.halfAngle + 0.04
-    let count = 48
-    for i in 0..<count {
-      let a = -edge + Float(i) / Float(count) * 2 * edge
-      let b = a + 2 * edge / Float(count)
-      scene[.paving].quad(
-        Layout.ring(a, Layout.outerRadius + 0.5, y), Layout.ring(b, Layout.outerRadius + 0.5, y),
-        Layout.ring(b, Layout.outerRadius + 4, y), Layout.ring(a, Layout.outerRadius + 4, y),
-        outward: SIMD3(0, 1, 0))
-    }
-    // Low planters along the sea front give cover; the gaps line up with the doors.
-    // In the middle of bays without a door, or on the column line between two doors.
-    for (bay, place) in [(0, 0.5), (2, 0.5), (4, 0), (7, 0), (8, 0.5), (10, 0.5)]
-      as [(Int, Float)]
-    {
-      let angle = Layout.bayStart(bay) + place * Layout.bayAngle
-      let yaw = Layout.tangentYaw(angle)
-      let base = Layout.ring(angle, 82, floorY)
-      planter(&scene, plants: plants, base: base, halfWidth: 1.7, yaw: yaw, seed: bay)
-    }
-    for sign: Float in [-1, 1] {
-      let base = Layout.ring(sign * 0.075, 81.3, floorY)
-      scene.pillar(.steel, base: base, radius: 0.16, height: 5.5, surface: .metal)
-      scene[.lamp].torus(
-        center: base + SIMD3(0, 5.6, 0), radius: 0.45, thickness: 0.06, segments: 20, sides: 6)
-      scene.light(base + SIMD3(0, 5.3, 0), SIMD3(0.6, 0.82, 1), radius: 10, intensity: 5)
+    // The paved apron, 1.2 cm above the flat ground in front of the facade, and a strip of
+    // lawn whose round edge hides where the terrain turns to sand.
+    annulus(
+      &scene, .paving, radii: (Layout.outerRadius + 0.5)...(Layout.outerRadius + 4),
+      y: floorY + 0.012)
+    annulus(
+      &scene, .grass, radii: (Layout.outerRadius + 4)...(Layout.outerRadius + 6.4),
+      y: floorY + 0.008)
+    for (quarter, turn) in Layout.quarters.enumerated() {
+      // Low planters along the sea front give cover, in bays without a door or on the column
+      // line between two doors.
+      for (index, offset) in [Float(-7), -5, -3, -1.5, 1.5, 3, 5].enumerated() {
+        let angle = turn + offset * Layout.bayAngle
+        planter(
+          &scene, plants: plants, base: Layout.ring(angle, 82, floorY), halfWidth: 1.7,
+          yaw: Layout.tangentYaw(angle), seed: quarter * 7 + index)
+      }
+      for sign: Float in [-1, 1] {
+        let base = Layout.ring(turn + sign * 0.075, 81.3, floorY)
+        scene.pillar(.steel, base: base, radius: 0.16, height: 5.5, surface: .metal)
+        scene[.lamp].torus(
+          center: base + SIMD3(0, 5.6, 0), radius: 0.45, thickness: 0.06, segments: 20, sides: 6)
+        scene.light(base + SIMD3(0, 5.3, 0), SIMD3(0.6, 0.82, 1), radius: 10, intensity: 5)
+      }
     }
   }
 
-  private static func planter(
+  /// A flat band all the way round the ring, or through `angles` of it.
+  static func annulus(
+    _ scene: inout SceneBuilder, _ material: Material, angles: ClosedRange<Float> = 0...(2 * .pi),
+    radii: ClosedRange<Float>, y: Float
+  ) {
+    let span = angles.upperBound - angles.lowerBound
+    let count = max(1, Int((span * 36).rounded(.up)))
+    for i in 0..<count {
+      let a = angles.lowerBound + span * Float(i) / Float(count)
+      let b = angles.lowerBound + span * Float(i + 1) / Float(count)
+      scene[material].quad(
+        Layout.ring(a, radii.lowerBound, y), Layout.ring(b, radii.lowerBound, y),
+        Layout.ring(b, radii.upperBound, y), Layout.ring(a, radii.upperBound, y),
+        outward: SIMD3(0, 1, 0))
+    }
+  }
+
+  static func planter(
     _ scene: inout SceneBuilder, plants: Vegetation, base: SIMD3<Float>, halfWidth: Float,
     yaw: Float, seed: Int
   ) {
@@ -152,131 +216,28 @@ enum Outdoors {
     }
   }
 
-  private static func courtyard(
-    _ scene: inout SceneBuilder, plants: Vegetation, generator: inout SeededGenerator
-  ) {
-    paths(&scene)
-    sculpture(&scene)
-
-    // Raised beds between the paths.
-    let beds: [(angle: Float, radius: Float, half: Float)] = [
-      (-0.3, 55, 3), (0.3, 55, 3), (-0.1, 47, 1.8), (0.1, 47, 1.8), (-0.42, 46, 2.5),
-      (0.42, 46, 2.5),
-    ]
-    for (index, bed) in beds.enumerated() {
-      planter(
-        &scene, plants: plants, base: Layout.ring(bed.angle, bed.radius, floorY),
-        halfWidth: bed.half, yaw: Layout.tangentYaw(bed.angle), seed: index)
-    }
-
-    let trees: [(Float, Float)] = [
-      (-0.48, 57), (-0.19, 56), (0.2, 57), (0.49, 56), (-0.33, 49), (0.32, 48), (-0.5, 38),
-      (-0.22, 40), (0.23, 39), (0.5, 40), (-0.4, 29), (0.41, 30), (-0.1, 23), (0.11, 22),
-      (-0.7, 34), (0.72, 33),
-    ]
-    for (angle, radius) in trees {
-      plants.tree(
-        &scene, at: Layout.ring(angle, radius, floorY), yaw: generator.float(in: 0...6.28),
-        scale: generator.float(in: 0.9...1.3))
-    }
-
-    // Undergrowth clustered round each tree.
-    for (angle, radius) in trees {
-      let center = Layout.ring(angle, radius, floorY)
-      for i in 0..<5 {
-        let turn = generator.float(in: 0...6.28)
-        let away = generator.float(in: 0.9...2.2)
-        plants.shrub(
-          &scene, at: center + SIMD3(cos(turn) * away, -0.1, sin(turn) * away), variant: i,
-          scale: generator.float(in: 0.6...1), flowering: i == 0)
-      }
-    }
-    for _ in 0..<450 {
-      let angle = generator.float(in: -0.65...0.65)
-      let radius = generator.float(in: 24...59)
-      let onPath =
-        [52, 36].contains { abs(radius - Float($0)) < 1.8 }
-        || [-0.2, 0, 0.2].contains { abs(angle - Float($0)) * radius < 1.8 }
-      if !onPath {
-        tuft(&scene, at: Layout.ring(angle, radius, floorY), generator: &generator)
-      }
-    }
-  }
-
-  /// Trees along the southern ridge. They are beyond the fighting, so only trunks collide.
-  private static func ridge(
-    _ scene: inout SceneBuilder, terrain: Terrain, plants: Vegetation,
-    generator: inout SeededGenerator
-  ) {
-    for i in 0..<34 {
-      let x = -50 + Float(i) * 3 + generator.float(in: -1.2...1.2)
-      let z = 62 + generator.float(in: -7...6)
-      plants.tree(
-        &scene, at: ground(terrain, x, z) - SIMD3(0, 0.15, 0),
-        yaw: generator.float(in: 0...6.28), scale: generator.float(in: 0.9...1.5))
-    }
-  }
-
-  /// Planting and a reception desk in the glass hall, clear of the line between its doors.
+  /// Planting and a reception desk in each glass hall, clear of the line between its doors.
   private static func atriumFittings(_ scene: inout SceneBuilder, plants: Vegetation) {
-    for (angle, radius) in [(-0.11, 75), (0.11, 75), (0.11, 66)] as [(Float, Float)] {
-      let yaw = Layout.tangentYaw(angle)
-      let base = Layout.ring(angle, radius, floorY)
-      planter(&scene, plants: plants, base: base, halfWidth: 1.5, yaw: yaw, seed: Int(radius))
-      plants.tree(&scene, at: base + SIMD3(0, 0.65, 0), yaw: angle * 20, scale: 0.8)
-    }
-    let angle: Float = -0.11
-    let yaw = Layout.tangentYaw(angle)
-    let base = Layout.ring(angle, 66, floorY)
-    scene.block(
-      .shell, center: base + SIMD3(0, 0.55, 0), half: SIMD3(2.2, 0.55, 0.5), yaw: yaw,
-      bevel: 0.2, surface: .stone)
-    scene[.timber].box(
-      center: base + SIMD3(0, 1.14, 0), half: SIMD3(2.3, 0.04, 0.58), bevel: 0.02,
-      rotation: .yaw(yaw))
-    scene[.lamp].box(
-      center: base + SIMD3(0, 0.12, 0), half: SIMD3(2.21, 0.03, 0.51), rotation: .yaw(yaw))
-  }
-
-  private static func paths(_ scene: inout SceneBuilder) {
-    func strip(angles: ClosedRange<Float>, radii: ClosedRange<Float>, y: Float) {
-      let count = max(1, Int(((angles.upperBound - angles.lowerBound) / 0.03).rounded(.up)))
-      let step = (angles.upperBound - angles.lowerBound) / Float(count)
-      for i in 0..<count {
-        let a = angles.lowerBound + Float(i) * step
-        scene[.path].quad(
-          Layout.ring(a, radii.lowerBound, y), Layout.ring(a + step, radii.lowerBound, y),
-          Layout.ring(a + step, radii.upperBound, y), Layout.ring(a, radii.upperBound, y),
-          outward: SIMD3(0, 1, 0))
+    for turn in Layout.quarters {
+      for (offset, radius) in [(-0.11, 75), (0.11, 75), (0.11, 66)] as [(Float, Float)] {
+        let angle = turn + offset
+        let base = Layout.ring(angle, radius, floorY)
+        planter(
+          &scene, plants: plants, base: base, halfWidth: 1.5, yaw: Layout.tangentYaw(angle),
+          seed: Int(radius))
+        plants.tree(&scene, at: base + SIMD3(0, 0.65, 0), yaw: offset * 20, scale: 0.8)
       }
+      let angle = turn - 0.11
+      let yaw = Layout.tangentYaw(angle)
+      let base = Layout.ring(angle, 66, floorY)
+      scene.block(
+        .shell, center: base + SIMD3(0, 0.55, 0), half: SIMD3(2.2, 0.55, 0.5), yaw: yaw,
+        bevel: 0.2, surface: .stone)
+      scene[.timber].box(
+        center: base + SIMD3(0, 1.14, 0), half: SIMD3(2.3, 0.04, 0.58), bevel: 0.02,
+        rotation: .yaw(yaw))
+      scene[.lamp].box(
+        center: base + SIMD3(0, 0.12, 0), half: SIMD3(2.21, 0.03, 0.51), rotation: .yaw(yaw))
     }
-    // Arc and radial paths sit at different heights so their crossings do not fight.
-    strip(angles: -0.6...0.6, radii: 50.8...53.2, y: floorY + 0.012)
-    strip(angles: -0.6...0.6, radii: 35...37, y: floorY + 0.012)
-    for angle: Float in [-0.2, 0, 0.2] {
-      let half: Float = angle == 0 ? 0.03 : 0.019
-      strip(angles: (angle - half)...(angle + half), radii: 27...62.4, y: floorY + 0.018)
-    }
-  }
-
-  /// The courtyard landmark: two interlocked rings over a round stone basin.
-  private static func sculpture(_ scene: inout SceneBuilder) {
-    let base = Layout.ring(0, 40, floorY)
-    scene.pillar(.rock, base: base, radius: 2.6, height: 0.55, surface: .stone, sides: 28)
-    scene[.steel].torus(
-      center: base + SIMD3(0, 0.56, 0), radius: 2.45, thickness: 0.12, segments: 40)
-    scene[.solar].tube(
-      from: base + SIMD3(0, 0.55, 0), to: base + SIMD3(0, 0.57, 0), radius: 2.3, sides: 28)
-    scene[.steel].torus(
-      center: base + SIMD3(0, 3.1, 0), radius: 2.1, thickness: 0.2,
-      rotation: .yaw(0.5) * .pitch(1.25), segments: 48, sides: 10)
-    scene[.shell].torus(
-      center: base + SIMD3(0, 3.1, 0), radius: 1.45, thickness: 0.13,
-      rotation: .yaw(-0.7) * .pitch(1.9), segments: 40, sides: 10)
-    scene[.lamp].ellipsoid(center: base + SIMD3(0, 3.1, 0), radii: SIMD3(repeating: 0.34))
-    scene[.frame].tube(
-      from: base + SIMD3(0, 0.55, 0), to: base + SIMD3(0, 1.1, 0), radius: 0.35,
-      endRadius: 0.16)
-    scene.light(base + SIMD3(0, 3.1, 0), SIMD3(0.55, 0.85, 1), radius: 9, intensity: 6)
   }
 }

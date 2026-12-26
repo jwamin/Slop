@@ -5,8 +5,9 @@ import simd
 /// The island's heights and the meshes drawn from them.
 struct Terrain {
   static let cellSize: Float = 1.5
-  static let samples = 129
-  static let origin = SIMD2<Float>(-96, -96)
+  static let samples = 205
+  /// The minimum corner: the grid is centred on the island.
+  static let origin = Layout.ringCenter - SIMD2(repeating: Float(samples - 1) * cellSize / 2)
 
   let heightfield: Heightfield
   private let seed: UInt64
@@ -27,35 +28,26 @@ struct Terrain {
       heights: heights)
   }
 
-  /// z of the waterline on the northern beach.
-  static func shoreZ(x: Float, seed: UInt64) -> Float {
-    -52 + (noise(x / 17, 0.5, seed: seed) - 0.5) * 7 + (noise(x / 6, 3.5, seed: seed) - 0.5) * 1.6
-  }
-
-  /// Distance inland from the coast; negative at sea.
-  private static func inland(x: Float, z: Float, seed: UInt64) -> Float {
-    let wobble = (noise(x / 13 + 20, z / 13, seed: seed) - 0.5) * 7
-    let north = z - shoreZ(x: x, seed: seed)
-    // A rounded box keeps the other three coasts from meeting in hard corners.
-    let corner: Float = 24
-    let q = SIMD2(abs(x) - (76 - corner), z - (80 - corner))
-    let outside = simd_length(simd_max(q, .zero)) + min(max(q.x, q.y), 0) - corner
-    return min(north, wobble - outside)
+  /// Distance from the centre to the waterline in the direction `angle`.
+  static func shoreRadius(_ angle: Float, seed: UInt64) -> Float {
+    // Noise sampled round a circle, so that the coast closes on itself.
+    let around = SIMD2(sin(angle), -cos(angle))
+    let broad = around * 6.5 + 20
+    let fine = around * 19 + 50
+    return Layout.coastRadius + (noise(broad.x, broad.y, seed: seed) - 0.5) * 7
+      + (noise(fine.x, fine.y, seed: seed) - 0.5) * 1.6
   }
 
   private static func height(x: Float, z: Float, seed: UInt64) -> Float {
-    let d = inland(x: x, z: z, seed: seed)
+    let (angle, radius) = Layout.polar(x: x, z: z)
+    // Distance inland from the coast; negative at sea.
+    let d = shoreRadius(angle, seed: seed) - radius
     if d <= 0 { return max(d * 0.11, -4) }
     let ramp = min(d / 24, 1)
     var height = Layout.floorY * ramp * ramp * (3 - 2 * ramp)
     // Gentle dunes, gone before the flat ground starts.
     let dune = max(0, sin(min(max((d - 3) / 17, 0), 1) * .pi))
     height += dune * (noise(x / 5, z / 5 + 40, seed: seed) - 0.4) * 0.55
-    // A low wooded ridge behind the courtyard closes the view to the south.
-    let rise = max(0, 1 - abs(z - 63) / 13)
-    let crest = 4.5 + (noise(x / 11, 7.5, seed: seed) - 0.5) * 3
-    let ends = min(max((62 - abs(x)) / 16, 0), 1)
-    height += crest * rise * rise * (3 - 2 * rise) * ends * ramp
     return height
   }
 
@@ -80,7 +72,9 @@ struct Terrain {
   private func material(x: Float, z: Float, height: Float) -> Material {
     if height < -0.5 { return .seabed }
     let patch = (Self.noise(x / 4, z / 4, seed: seed) - 0.5) * 3
-    return z + patch < -27 || height < 1.3 + patch * 0.08 ? .sand : .grass
+    // Inside the lawn's edge the line is hidden under it, so it can be ragged.
+    return Layout.polar(x: x, z: z).radius + patch * 0.4 > 84.2 || height < 1.3 + patch * 0.08
+      ? .sand : .grass
   }
 
   /// Adds the terrain triangles, split by material, to the scene.

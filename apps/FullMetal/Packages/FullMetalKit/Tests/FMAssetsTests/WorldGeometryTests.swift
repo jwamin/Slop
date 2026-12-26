@@ -108,6 +108,20 @@ struct WorldGeometryTests {
     #expect(impact.allSatisfy { simd_length($0) < 0.35 && $0.y >= -0.001 })
   }
 
+  /// Chunking the merged geometry must neither lose nor invent triangles.
+  @Test func splittingKeepsEveryTriangle() {
+    var builder = MeshBuilder()
+    for x in stride(from: Float(-90), through: 90, by: 30) {
+      builder.box(center: SIMD3(x, 0, x / 2), half: SIMD3(1, 1, 1))
+    }
+    let parts = builder.split(into: 40)
+    #expect(parts.count > 1)
+    func corners(_ mesh: MeshData) -> [Float] {
+      mesh.indices.map { mesh.vertices[Int($0)].position.sum() }
+    }
+    #expect(parts.flatMap(corners).sorted() == corners(builder.mesh).sorted())
+  }
+
   @Test func lightsFitTheShaderLimit() {
     #expect(world.scene.pointLights.count <= Int(FM_MAX_POINT_LIGHTS))
   }

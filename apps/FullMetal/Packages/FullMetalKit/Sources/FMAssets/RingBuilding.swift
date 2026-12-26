@@ -1,26 +1,32 @@
 import FMCore
 import simd
 
-/// One wedge of the ring: glazed ground floor, two upper storeys behind curved white decks,
-/// a full-height glass atrium in the middle and a solid core at each end.
+/// The closed ring: glazed ground floor, two upper storeys behind curved white decks, and a
+/// full-height glass atrium with a way through at each of the four quarters.
 enum RingBuilding {
   private static let floorY = Layout.floorY
   private static let segmentAngle: Float = 1.625 * .pi / 180
 
-  /// Bays with a way through the glazing, and each opening's width.
-  private static let seaDoors: [Int: Float] = [1: 4, 3: 4, 4: 3.6, 5: 6, 6: 3.6, 7: 4, 9: 4]
-  private static let gardenDoors: [Int: Float] = [
-    1: 3.6, 2: 3.6, 4: 3.6, 5: 5.5, 6: 3.6,
-    8: 3.6, 9: 3.6,
+  /// Bays with a way through the glazing, and each opening's width, by the bay's offset from
+  /// the middle of its quarter's atrium.
+  static let seaDoors: [Int: Float] = [
+    -6: 4, -4: 4, -2: 4, -1: 3.6, 0: 6, 1: 3.6, 2: 4, 4: 4, 6: 4,
   ]
+  static let gardenDoors: [Int: Float] = [
+    -6: 3.6, -4: 3.6, -3: 3.6, -1: 3.6, 0: 5.5, 1: 3.6, 3: 3.6, 4: 3.6, 6: 3.6,
+  ]
+  /// Wing bays with a ceiling light, by the same offset.
+  private static let litBays: Set<Int> = [-5, -3, 3, 5]
+  /// Floor pieces round the whole ring.
+  private static let floorSegments = Layout.bayCount * 4
 
   static func build(_ scene: inout SceneBuilder) {
     floor(&scene)
     for bay in 0..<Layout.bayCount {
-      let atrium = (4...6).contains(bay)
-      glazing(&scene, bay: bay, radius: Layout.outerRadius, door: seaDoors[bay])
-      glazing(&scene, bay: bay, radius: Layout.innerRadius, door: gardenDoors[bay])
-      if atrium {
+      let offset = Layout.bayOffset(bay)
+      glazing(&scene, bay: bay, radius: Layout.outerRadius, door: seaDoors[offset])
+      glazing(&scene, bay: bay, radius: Layout.innerRadius, door: gardenDoors[offset])
+      if Layout.isAtrium(bay) {
         atriumBay(&scene, bay: bay)
       } else {
         upperBay(&scene, bay: bay)
@@ -30,7 +36,6 @@ enum RingBuilding {
     columns(&scene)
     decks(&scene)
     halo(&scene)
-    endCores(&scene)
   }
 
   // MARK: Pieces that follow the curve
@@ -105,19 +110,19 @@ enum RingBuilding {
     let y = floorY + 0.015
     let inner = Layout.innerRadius - 0.5
     let outer = Layout.outerRadius + 0.5
-    let count = Int((2 * Layout.halfAngle / segmentAngle).rounded())
-    for i in 0..<count {
-      let a = -Layout.halfAngle + Float(i) * segmentAngle
-      let b = a + segmentAngle
+    let step = 2 * Float.pi / Float(floorSegments)
+    for i in 0..<floorSegments {
+      let a = Float(i) * step
+      let b = Float((i + 1) % floorSegments) * step
       scene[.floor].quad(
         Layout.ring(a, inner, y), Layout.ring(b, inner, y), Layout.ring(b, outer, y),
         Layout.ring(a, outer, y), outward: SIMD3(0, 1, 0))
     }
     // Inlaid guide lines either side of the concourse.
     for radius in [Layout.innerRadius + 3, Layout.outerRadius - 3] {
-      for i in 0..<count {
-        let a = -Layout.halfAngle + Float(i) * segmentAngle
-        let b = a + segmentAngle
+      for i in 0..<floorSegments {
+        let a = Float(i) * step
+        let b = Float((i + 1) % floorSegments) * step
         scene[.lamp].quad(
           Layout.ring(a, radius, y + 0.004), Layout.ring(b, radius, y + 0.004),
           Layout.ring(b, radius + 0.08, y + 0.004), Layout.ring(a, radius + 0.08, y + 0.004),
@@ -127,7 +132,7 @@ enum RingBuilding {
   }
 
   /// A straight run of glazed wall between two ring points, with mullions and a head rail.
-  private static func pane(
+  static func pane(
     _ scene: inout SceneBuilder, center: SIMD3<Float>, halfWidth: Float, height: Float,
     yaw: Float
   ) {
@@ -185,10 +190,10 @@ enum RingBuilding {
   }
 
   private static func columns(_ scene: inout SceneBuilder) {
-    for bay in 0...Layout.bayCount {
+    for bay in 0..<Layout.bayCount {
       let angle = Layout.bayStart(bay)
+      let inAtrium = Layout.isAtrium(bay) || Layout.isAtrium(bay - 1)
       for radius in [Layout.innerRadius, Layout.outerRadius] {
-        let inAtrium = abs(angle) <= Layout.atriumHalfAngle + 0.001
         scene.pillar(
           .shell, base: Layout.ring(angle, radius, floorY), radius: 0.34,
           height: inAtrium ? Layout.roofY - floorY : Layout.groundStorey, surface: .stone)
@@ -240,10 +245,9 @@ enum RingBuilding {
 
   /// White decks with rounded noses and a glass balustrade, outside the atrium.
   private static func decks(_ scene: inout SceneBuilder) {
-    let wings = [
-      -Layout.halfAngle...(-Layout.atriumHalfAngle),
-      Layout.atriumHalfAngle...Layout.halfAngle,
-    ]
+    let wings = Layout.quarters.map {
+      ($0 + Layout.atriumHalfAngle)...($0 + .pi / 2 - Layout.atriumHalfAngle)
+    }
     for wing in wings {
       for level in 0..<3 {
         let y = floorY + Layout.groundStorey + Float(level) * Layout.upperStorey
@@ -319,8 +323,10 @@ enum RingBuilding {
     scene[.lamp].torus(
       center: Layout.ring(angle, 67, floorY + 9), radius: 1.5, thickness: 0.07,
       rotation: .yaw(yaw) * .pitch(0.25))
-    scene.light(
-      Layout.ring(angle, 67, floorY + 8.6), SIMD3(0.65, 0.82, 1), radius: 16, intensity: 14)
+    if Layout.bayOffset(bay) == 0 {
+      scene.light(
+        Layout.ring(angle, 67, floorY + 8.6), SIMD3(0.65, 0.82, 1), radius: 20, intensity: 24)
+    }
   }
 
   private static func vaultPoint(_ angle: Float, _ t: Float) -> SIMD3<Float> {
@@ -386,57 +392,25 @@ enum RingBuilding {
     scene[.lamp].torus(
       center: Layout.ring(angle, 71, floorY + Layout.groundStorey - 0.34), radius: 1.2,
       thickness: 0.05, segments: 24, sides: 6)
-    if bay % 2 == 0 {
+    if litBays.contains(Layout.bayOffset(bay)) {
       scene.light(
-        Layout.ring(angle, 71, floorY + 3.9), SIMD3(1, 0.86, 0.66), radius: 11, intensity: 8)
+        Layout.ring(angle, 71, floorY + 3.9), SIMD3(1, 0.86, 0.66), radius: 13, intensity: 10)
     }
   }
 
   /// A thin crown floating over the roof on raked struts.
   private static func halo(_ scene: inout SceneBuilder) {
     let y = Layout.roofY + 5.2
-    let angles = -Layout.halfAngle...Layout.halfAngle
+    let angles = 0...(2 * Float.pi)
     arc(&scene[.shell], angles: angles, radii: 70.3...71.7, y: y...(y + 0.3))
     arc(&scene[.lamp], angles: angles, radii: 70.8...71.2, y: (y - 0.04)...y)
     arcColliders(&scene, angles: angles, radii: 70.3...71.7, y: y...(y + 0.3), surface: .metal)
-    for bay in 0...Layout.bayCount where abs(Layout.bayStart(bay)) > Layout.atriumHalfAngle + 0.01 {
+    for bay in 0..<Layout.bayCount where !Layout.isAtrium(bay) && !Layout.isAtrium(bay - 1) {
       let angle = Layout.bayStart(bay)
       for radius: Float in [67, 75] {
         scene[.steel].tube(
           from: Layout.ring(angle, radius, Layout.roofY),
           to: Layout.ring(angle, 71, y), radius: 0.12, endRadius: 0.07)
-      }
-    }
-  }
-
-  /// Rounded stair cores close the cut ends of the wedge.
-  private static func endCores(_ scene: inout SceneBuilder) {
-    let height = Layout.roofY - floorY + 1.8
-    for sign: Float in [-1, 1] {
-      let angle = sign * (Layout.halfAngle + 0.012)
-      let yaw = Layout.tangentYaw(angle)
-      let middle = (Layout.innerRadius + Layout.outerRadius) / 2
-      let half = (Layout.outerRadius - Layout.innerRadius) / 2
-      scene.block(
-        .shell, center: Layout.ring(angle, middle, floorY + height / 2),
-        half: SIMD3(0.9, height / 2, half), yaw: yaw, bevel: 0.25, surface: .stone)
-      for radius in [Layout.innerRadius, Layout.outerRadius] {
-        scene.pillar(
-          .shell, base: Layout.ring(angle, radius, floorY), radius: 1.8, height: height + 1,
-          surface: .stone, sides: 20)
-        for level in 1...4 {
-          scene[.lamp].torus(
-            center: Layout.ring(angle, radius, floorY + Float(level) * 3.1), radius: 1.81,
-            thickness: 0.04, sides: 6)
-        }
-      }
-      for offset: Float in [-4, 0, 4] {
-        for face: Float in [-1, 1] {
-          scene[.frame].box(
-            center: Layout.ring(
-              angle + face * 0.93 / middle, middle + offset, floorY + height / 2),
-            half: SIMD3(0.03, height / 2 - 1, 0.5), rotation: .yaw(yaw))
-        }
       }
     }
   }

@@ -15,7 +15,10 @@
     private static let height = 180
 
     /// Evaluates the shaders' own water height at many places and times.
-    private func waterHeights(at samples: [SIMD4<Float>]) throws -> (
+    private func waterHeights(
+      at samples: [SIMD4<Float>], water parameters: FMWaterParameters = .gentleSurf,
+      of expression: String = "fmWaterHeight(sample.xy, sample.z, sample.w, 1.0, water)"
+    ) throws -> (
       heights: [Float], lowest: Float, highest: Float
     ) {
       let kernel = """
@@ -26,7 +29,7 @@
             constant FMWaterParameters &water [[buffer(2)]],
             device float *bounds [[buffer(3)]]) {
           float4 sample = samples[index];
-          results[index] = fmWaterHeight(sample.xy, sample.z, sample.w, 1.0, water);
+          results[index] = \(expression);
           bounds[0] = fmWaterMinimum(water);
           bounds[1] = fmWaterMaximum(water);
         }
@@ -46,7 +49,7 @@
         })
       let results = try #require(device.makeBuffer(length: samples.count * 4))
       let bounds = try #require(device.makeBuffer(length: 8))
-      var water = FMWaterParameters.gentleSurf
+      var water = parameters
       encoder.setComputePipelineState(pipeline)
       encoder.setBuffer(input, offset: 0, index: 0)
       encoder.setBuffer(results, offset: 0, index: 1)
@@ -84,6 +87,33 @@
       #expect(first.heights.max()! - first.heights.min()! > 0.2)
       let later = try waterHeights(at: samples.map { $0 + SIMD4(0, 0, 0.7, 0) })
       #expect(later.heights != first.heights)
+    }
+
+    /// Round an island each crest closes on the wave's centre, from every side alike.
+    @Test func radialWavesRollInFromEverySide() throws {
+      var water = FMWaterParameters.gentleSurf
+      water.center = SIMD2(10, 20)
+      water.radial = 1
+      let wave = water.waves.0
+      let middle = water.center + wave.direction * 20
+      let later: Float = 0.6
+      // A crest at distance 100 from the centre, and 0.6 s on where it should have moved to.
+      let samples: [SIMD4<Float>] = (0..<8).flatMap { side in
+        let angle = Float(side) / 8 * 2 * .pi
+        let out = SIMD2(cos(angle), sin(angle))
+        let now = middle + out * 100
+        let then = middle + out * (100 - wave.speed * later)
+        return [SIMD4(now.x, now.y, 1, 0), SIMD4(then.x, then.y, 1 + later, 0)]
+      }
+      // The phase alone, without the noise that bends the crests.
+      let phases = try waterHeights(
+        at: samples, water: water,
+        of: "fmWavePhase(sample.xy, sample.z, 0, water, FMSeaNoise {})"
+      ).heights
+      for side in 0..<8 {
+        #expect(abs(phases[side * 2] - phases[side * 2 + 1]) < 1e-3)
+        #expect(abs(phases[side * 2] - phases[0]) < 1e-3)
+      }
     }
 
     /// The world position of each pixel, from the depth buffer.

@@ -2,7 +2,7 @@ import FMCore
 import FMShaderTypes
 import simd
 
-/// Builds the island slice: beach, one wedge of the ring building and part of its courtyard,
+/// Builds the island: beach all round, the closed ring building and the garden inside it,
 /// with the collision that matches it and the moving models.
 public enum WorldGenerator {
   /// The seed the game uses.
@@ -20,6 +20,7 @@ public enum WorldGenerator {
     let plants = Vegetation(scene: &scene, generator: &generator)
     Outdoors.build(
       &scene, terrain: terrain, plants: plants, generator: &generator, seed: seed)
+    Garden.build(&scene, plants: plants, generator: &generator)
 
     var (meshes, instances) = scene.assemble()
     var models: [ModelKind: [MeshInstance]] = [:]
@@ -38,29 +39,26 @@ public enum WorldGenerator {
     // Afternoon sun from the sea side, so the facade facing the player is lit.
     sky.sunDirection = simd_normalize(SIMD3(-0.5, 0.62, -0.42))
 
-    let surfPoints = stride(from: Float(-60), through: 60, by: 12).map { x in
-      SIMD3(x, Layout.waterLevel, Terrain.shoreZ(x: x, seed: seed))
+    // Every 12 m or so round the whole coast.
+    let surfCount = Int(2 * Float.pi * Layout.coastRadius / 12)
+    let surfPoints = (0..<surfCount).map { i in
+      let angle = Float(i) / Float(surfCount) * 2 * .pi
+      return Layout.ring(angle, Terrain.shoreRadius(angle, seed: seed), Layout.waterLevel)
     }
+    var water = FMWaterParameters.gentleSurf
+    water.center = Layout.ringCenter
+    water.radial = 1
     let level = LevelData(
       terrain: terrain.heightfield, waterLevel: Layout.waterLevel, colliders: scene.colliders,
       playerSpawn: spawn(terrain, x: 0, z: -43, yaw: .pi),
-      enemySpawns: [
-        // Atrium, wings, the beach flanks and the courtyard.
-        spawn(terrain, x: 0, z: -13, yaw: 0),
-        spawn(terrain, x: -24, z: -8, yaw: -0.3),
-        spawn(terrain, x: 24, z: -8, yaw: 0.3),
-        spawn(terrain, x: -30, z: -30, yaw: -1.9),
-        spawn(terrain, x: 30, z: -30, yaw: 1.9),
-        spawn(terrain, x: -6, z: 8, yaw: 0),
-        spawn(terrain, x: 6, z: 8, yaw: 0),
-      ],
+      enemySpawns: Layout.enemySpawns.map { spawn(terrain, x: $0.x, z: $0.y, yaw: 0) },
       surfPoints: surfPoints)
     return WorldData(
       level: level,
       scene: SceneData(
         meshes: meshes, materials: Material.allCases.map(\.shaderValue),
         staticInstances: instances, models: models, pointLights: scene.lights, sky: sky,
-        water: .gentleSurf))
+        water: water))
   }
 
   private static func spawn(_ terrain: Terrain, x: Float, z: Float, yaw: Float) -> SpawnPoint {
