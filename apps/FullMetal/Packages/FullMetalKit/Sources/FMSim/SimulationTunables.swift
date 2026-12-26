@@ -75,6 +75,9 @@ public struct SimulationTunables: Sendable, Equatable {
   public var maximumLivingEnemies = 6
   /// Spawn points nearer to the player than this are avoided.
   public var minimumSpawnDistance: Float = 12
+  /// Spawn points farther than this are left alone while nearer ones will do, so that a
+  /// wave arrives soon on a large level.
+  public var maximumSpawnDistance: Float = 45
 
   // MARK: Waves
 

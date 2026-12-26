@@ -19,6 +19,7 @@ struct NavigationGrid: Sendable {
   ]
 
   private let colliders: [Collider]
+  private let colliderGrid: ColliderGrid
   private let origin: SIMD2<Float>
   private let columns: Int
   private let rows: Int
@@ -34,11 +35,12 @@ struct NavigationGrid: Sendable {
 
   init(world: CollisionWorld) {
     let terrain = world.level.terrain
-    let size = terrain.maximum - terrain.origin
+    let bounds = Self.walkableBounds(world)
     colliders = world.level.colliders
-    origin = terrain.origin
-    columns = max(Int((size.x / Self.cellSize).rounded(.up)), 1)
-    rows = max(Int((size.y / Self.cellSize).rounded(.up)), 1)
+    colliderGrid = world.grid
+    origin = bounds.origin
+    columns = bounds.columns
+    rows = bounds.rows
     let count = columns * rows
 
     var centers = [SIMD2<Float>](repeating: .zero, count: count)
@@ -46,7 +48,7 @@ struct NavigationGrid: Sendable {
     for cell in 0..<count {
       let column = Float(cell % columns)
       let row = Float(cell / columns)
-      let point = terrain.origin + (SIMD2(column, row) + 0.5) * Self.cellSize
+      let point = bounds.origin + (SIMD2(column, row) + 0.5) * Self.cellSize
       centers[cell] = point
       let height = terrain.height(x: point.x, z: point.y)
       ground[cell] = !world.isSteep(point) && !world.isTooDeep(height: height)
@@ -60,9 +62,9 @@ struct NavigationGrid: Sendable {
     // Which colliders matter to each cell.
     var nearby = [[Int]](repeating: [], count: count)
     for (index, collider) in colliders.enumerated() {
-      let (center, reach) = Self.footprint(of: collider)
+      let (center, extent) = Self.extent(of: collider)
       // A node moves up to one cell and its links span one more.
-      let margin = reach + Self.radius + 2 * Self.cellSize
+      let margin = extent + Self.radius + 2 * Self.cellSize
       let low = (center - margin - origin) / Self.cellSize
       let high = (center + margin - origin) / Self.cellSize
       let firstColumn = max(Int(low.x), 0)
@@ -102,21 +104,53 @@ struct NavigationGrid: Sendable {
         }
         let start = nodes[cell]
         let end = nodes[other]
-        func isClearOfAll(_ indices: [Int]) -> Bool {
-          for index in indices
-          where !isClearOf(
-            colliders[index], from: start, to: end, radius: Self.radius, terrain: terrain)
-          {
-            return false
+        func isClearOfAll(_ indices: [Int], skipping tested: [Int] = []) -> Bool {
+          // Both lists are in ascending order.
+          var next = 0
+          for index in indices {
+            while next < tested.count, tested[next] < index { next += 1 }
+            if next < tested.count, tested[next] == index { continue }
+            if !isClearOf(
+              colliders[index], from: start, to: end, radius: Self.radius, terrain: terrain)
+            {
+              return false
+            }
           }
           return true
         }
-        if isClearOfAll(nearby[cell]), isClearOfAll(nearby[other]) {
-          links[cell] |= 1 << direction
-          links[other] |= 1 << (direction ^ 1)
-        }
+        // The two cells share most of their colliders; test each once.
+        guard isClearOfAll(nearby[cell]) else { continue }
+        guard isClearOfAll(nearby[other], skipping: nearby[cell]) else { continue }
+        links[cell] |= 1 << direction
+        links[other] |= 1 << (direction ^ 1)
       }
     }
+  }
+
+  /// The part of the terrain with ground that is not too deep to walk on, and a little
+  /// beyond, on the cells a grid over the whole terrain would have. An island's sea then costs
+  /// nothing.
+  private static func walkableBounds(
+    _ world: CollisionWorld
+  ) -> (origin: SIMD2<Float>, columns: Int, rows: Int) {
+    let terrain = world.level.terrain
+    var low = SIMD2<Float>(repeating: .greatestFiniteMagnitude)
+    var high = -low
+    for row in 0..<terrain.rows {
+      for column in 0..<terrain.columns {
+        let point = terrain.position(column: column, row: row)
+        guard !world.isTooDeep(height: point.y) else { continue }
+        low = simd_min(low, SIMD2(point.x, point.z))
+        high = simd_max(high, SIMD2(point.x, point.z))
+      }
+    }
+    if low.x > high.x { (low, high) = (terrain.origin, terrain.maximum) }
+    let margin = terrain.cellSize + 2 * cellSize
+    let first = simd_max((low - margin - terrain.origin) / cellSize, .zero).rounded(.down)
+    let size = simd_min(high + margin, terrain.maximum) - terrain.origin
+    let columns = max(Int((size.x / cellSize).rounded(.up)) - Int(first.x), 1)
+    let rows = max(Int((size.y / cellSize).rounded(.up)) - Int(first.y), 1)
+    return (terrain.origin + first * cellSize, columns, rows)
   }
 
   /// Pushes a cell's centre clear of colliders, or returns `nil` if no enemy fits there.
@@ -172,13 +206,20 @@ struct NavigationGrid: Sendable {
     return center + axis * simd_dot((first.offset + second.offset) / 2, axis)
   }
 
-  private static func footprint(of collider: Collider) -> (center: SIMD2<Float>, reach: Float) {
+  /// The half sides of the upright rectangle round a collider's footprint.
+  private static func extent(of collider: Collider) -> (center: SIMD2<Float>, half: SIMD2<Float>) {
     switch collider.shape {
-    case .box(let center, let half, _):
-      (SIMD2(center.x, center.z), simd_length(SIMD2(half.x, half.z)))
+    case .box(let center, let half, let yaw):
+      let c = abs(cos(yaw))
+      let s = abs(sin(yaw))
+      return (SIMD2(center.x, center.z), SIMD2(c * half.x + s * half.z, s * half.x + c * half.z))
     case .cylinder(let base, let radius, _):
-      (SIMD2(base.x, base.z), radius)
+      return (SIMD2(base.x, base.z), SIMD2(repeating: radius))
     }
+  }
+
+  private static func footprint(of collider: Collider) -> (center: SIMD2<Float>, reach: Float) {
+    ColliderGrid.footprint(of: collider)
   }
 
   /// Whether a circle can move straight from `start` to `end` without touching `collider`.
@@ -271,6 +312,12 @@ struct NavigationGrid: Sendable {
     }
     let corners = [half, -half, SIMD2(half.x, -half.y), SIMD2(-half.x, half.y)]
     return corners.contains { distance(from: $0, toSegment: start, end) < limit }
+  }
+
+  /// Steps along the current path from `point` to the goal, or `nil` if there is none.
+  func pathSteps(from point: SIMD2<Float>) -> Int? {
+    let distance = distances[cell(at: point)]
+    return distance == Self.unreached ? nil : Int(distance)
   }
 
   func cell(at point: SIMD2<Float>) -> Int {
@@ -418,10 +465,14 @@ struct NavigationGrid: Sendable {
     let isGroundOpen = (1..<max(samples, 2)).allSatisfy { sample in
       openGround[cell(at: start + offset * (Float(sample) / Float(samples)))]
     }
-    return isGroundOpen
-      && isClear(
-        from: start, to: end, radius: Self.radius, among: candidates ?? colliders,
-        terrain: terrain)
+    guard isGroundOpen else { return false }
+    if let candidates {
+      return isClear(
+        from: start, to: end, radius: Self.radius, among: candidates, terrain: terrain)
+    }
+    return colliderGrid.allSatisfy(along: start, end, margin: Self.radius) {
+      isClearOf(colliders[$0], from: start, to: end, radius: Self.radius, terrain: terrain)
+    }
   }
 
   /// The next node along the path from `cell`, or `nil` at its end.
