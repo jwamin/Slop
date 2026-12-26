@@ -14,6 +14,34 @@ struct MeshBuilder {
   var triangleCount: Int { indices.count / 3 }
   var mesh: MeshData { MeshData(vertices: vertices, indices: indices) }
 
+  /// The triangles grouped by the square of ground, `size` across, under their middles. The
+  /// order of the groups is fixed.
+  func split(into size: Float) -> [MeshData] {
+    var groups: [SIMD2<Int32>: [UInt32]] = [:]
+    for start in stride(from: 0, to: indices.count, by: 3) {
+      let corners = indices[start..<start + 3]
+      let middle = corners.reduce(SIMD3<Float>.zero) { $0 + vertices[Int($1)].position } / 3
+      let key = SIMD2(
+        Int32((middle.x / size).rounded(.down)), Int32((middle.z / size).rounded(.down)))
+      groups[key, default: []] += corners
+    }
+    var remap = [UInt32](repeating: .max, count: vertices.count)
+    return groups.keys.sorted { ($0.y, $0.x) < ($1.y, $1.x) }.map { key in
+      var part = MeshData(vertices: [], indices: [])
+      var used: [Int] = []
+      for index in groups[key, default: []] {
+        if remap[Int(index)] == .max {
+          remap[Int(index)] = UInt32(part.vertices.count)
+          part.vertices.append(vertices[Int(index)])
+          used.append(Int(index))
+        }
+        part.indices.append(remap[Int(index)])
+      }
+      for index in used { remap[index] = .max }
+      return part
+    }
+  }
+
   mutating func vertex(_ position: SIMD3<Float>, _ normal: SIMD3<Float>, _ uv: SIMD2<Float>)
     -> UInt32
   {

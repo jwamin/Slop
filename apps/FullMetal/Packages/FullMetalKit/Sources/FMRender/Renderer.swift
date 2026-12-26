@@ -27,6 +27,7 @@
     private struct Slot {
       let allocator: any MTL4CommandAllocator
       let uniforms: any MTLBuffer
+      let lights: any MTLBuffer
       var instances: any MTLBuffer
       var instanceCapacity: Int
     }
@@ -117,6 +118,10 @@
             uniforms: try residency.makeBuffer(
               device: device, length: MemoryLayout<FMFrameUniforms>.stride,
               label: "frame uniforms \(index)"),
+            lights: try residency.makeBuffer(
+              device: device,
+              length: Int(FM_MAX_POINT_LIGHTS) * MemoryLayout<FMPointLight>.stride,
+              label: "lights \(index)"),
             instances: try residency.makeBuffer(
               device: device, length: capacity * MemoryLayout<FMInstanceUniforms>.stride,
               label: "dynamic instances \(index)"),
@@ -243,13 +248,30 @@
         frame, parts: world.scene.models,
         aspectRatio: Float(outputSize.x) / Float(outputSize.y))
       let items = try write(step.instances, slot: slotIndex)
-      let uniforms = makeUniforms(frame, step: step, renderSize: targets.size)
+      let frustum = Frustum(viewProjection: step.viewProjection)
+      // A light outside the view lights nothing that is seen.
+      let lights = Array(
+        scene.lights.lazy.filter { frustum.intersects(center: $0.position, radius: $0.radius) }
+          .prefix(Int(FM_MAX_POINT_LIGHTS)))
+      var uniforms = makeUniforms(frame, step: step, renderSize: targets.size)
+      uniforms.pointLightCount = UInt32(lights.count)
       let slot = slots[slotIndex]
+      lights.withUnsafeBytes { bytes in
+        if let base = bytes.baseAddress {
+          slot.lights.contents().copyMemory(from: base, byteCount: bytes.count)
+        }
+      }
       slot.uniforms.contents().storeBytes(of: uniforms, as: FMFrameUniforms.self)
 
       let context = FrameContext(
         uniforms: uniforms, frameAddress: slot.uniforms.gpuAddress, targets: targets,
-        scene: scene, dynamicInstances: slot.instances, dynamicItems: items,
+        scene: scene,
+        staticItems: scene.staticItems.filter {
+          frustum.intersects(
+            center: SIMD3($0.bounds.x, $0.bounds.y, $0.bounds.z), radius: $0.bounds.w)
+        },
+        lightsAddress: slot.lights.gpuAddress, dynamicInstances: slot.instances,
+        dynamicItems: items,
         resetHistory: step.isReset || needsHistoryReset, fence: fence, arguments: arguments)
 
       slot.allocator.reset()
@@ -326,7 +348,6 @@
       uniforms.deltaTime = step.deltaTime
       uniforms.exposure = frame.settings.exposure
       uniforms.waterLevel = world.level.waterLevel
-      uniforms.pointLightCount = UInt32(scene.pointLightCount)
       uniforms.frameIndex = frameIndex
       return uniforms
     }

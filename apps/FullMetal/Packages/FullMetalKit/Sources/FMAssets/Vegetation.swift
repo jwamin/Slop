@@ -183,6 +183,21 @@ struct Vegetation {
     }
   }
 
+  /// A clump of meadow flowers, low enough to walk through.
+  func flowers(
+    _ scene: inout SceneBuilder, at base: SIMD3<Float>, colour: Material, yaw: Float,
+    scale: Float
+  ) {
+    // The blossom mesh floats 0.62 up; lower it to just above the grass.
+    scene.place(blossoms, colour, at: base - SIMD3(0, 0.3 * scale, 0), yaw: yaw, scale: scale)
+  }
+
+  /// Fruit among the leaves of a tree standing at `base`.
+  func fruit(_ scene: inout SceneBuilder, at base: SIMD3<Float>, yaw: Float, scale: Float) {
+    scene.place(
+      blossoms, .petalGold, at: base + SIMD3(0, 1.7 * scale, 0), yaw: yaw, scale: 3 * scale)
+  }
+
   /// A boulder half sunk into the ground.
   func rock(
     _ scene: inout SceneBuilder, at base: SIMD3<Float>, variant: Int, yaw: Float, size: Float

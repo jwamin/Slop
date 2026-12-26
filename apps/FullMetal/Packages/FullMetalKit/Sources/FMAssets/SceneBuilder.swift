@@ -5,6 +5,9 @@ import simd
 /// Gathers the static world: merged geometry per material, repeated meshes, colliders and
 /// lights.
 struct SceneBuilder {
+  /// Side of the squares merged geometry is cut into, so that the renderer can skip what is
+  /// out of view.
+  private static let chunkSize: Float = 40
   private var merged = [MeshBuilder](repeating: MeshBuilder(), count: Material.allCases.count)
   private var shared: [MeshData] = []
   private var placed: [MeshInstance] = []
@@ -64,13 +67,16 @@ struct SceneBuilder {
       FMPointLight(position: position, color: color, radius: radius, intensity: intensity))
   }
 
-  /// Meshes and instances for `SceneData`: merged geometry first, then the repeated meshes.
+  /// Meshes and instances for `SceneData`: merged geometry first, by material and square of
+  /// ground, then the repeated meshes.
   func assemble() -> (meshes: [MeshData], instances: [MeshInstance]) {
     var meshes: [MeshData] = []
     var instances: [MeshInstance] = []
     for material in Material.allCases where !self[material].isEmpty {
-      instances.append(MeshInstance(mesh: meshes.count, material: material.rawValue))
-      meshes.append(self[material].mesh)
+      for chunk in self[material].split(into: Self.chunkSize) {
+        instances.append(MeshInstance(mesh: meshes.count, material: material.rawValue))
+        meshes.append(chunk)
+      }
     }
     let offset = meshes.count
     meshes += shared

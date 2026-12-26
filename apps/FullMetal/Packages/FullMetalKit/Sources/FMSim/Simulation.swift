@@ -3,6 +3,8 @@ import simd
 
 /// The deterministic game: movement, weapon, enemies and waves at 60 ticks per second.
 public struct Simulation: Simulating, Sendable {
+  private static let fallbackSpawns = 3
+
   private struct Enemy: Sendable {
     var id: EntityID
     var position: SIMD3<Float>
@@ -319,6 +321,18 @@ public struct Simulation: Simulating, Sendable {
     }
     var choices = spawns.filter {
       playerDistance($0) >= tunables.minimumSpawnDistance && isFree($0)
+    }
+    let near = choices.filter { playerDistance($0) <= tunables.maximumSpawnDistance }
+    if !near.isEmpty {
+      choices = near
+    } else if choices.count > Self.fallbackSpawns {
+      // None close by: take from the few nearest.
+      choices = Array(
+        choices.enumerated()
+          .sorted {
+            (playerDistance($0.element), $0.offset) < (playerDistance($1.element), $1.offset)
+          }
+          .prefix(Self.fallbackSpawns).map(\.element))
     }
     if choices.isEmpty {
       // Take the farthest free point; if all are taken, try again next tick.

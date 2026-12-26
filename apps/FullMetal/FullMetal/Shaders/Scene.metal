@@ -110,6 +110,21 @@ static float3 fmSandColor(float3 position, float3 normal, FMMaterial material,
   return color;
 }
 
+// Still water that mirrors the sky, stirred by a light breeze.
+static float3 fmPondColor(float3 position, FMMaterial material,
+                          constant FMFrameUniforms &frame, const device FMPointLight *lights) {
+  float2 xz = position.xz;
+  float2 slope = fmNoiseGradient(xz * 1.4 + frame.time * float2(0.25, 0.4)).yz * 0.03
+      + fmNoiseGradient(xz * 3.7 - frame.time * float2(0.5, 0.3)).yz * 0.012;
+  float3 normal = normalize(float3(-slope.x, 1.0, -slope.y));
+  float3 toCamera = normalize(frame.cameraPosition - position);
+  float3 mirrored = reflect(-toCamera, normal);
+  mirrored.y = abs(mirrored.y);
+  float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normal, toCamera)), 5.0);
+  float3 body = fmShade(material.baseColor.rgb, 0.9, 0.0, position, normal, frame, lights);
+  return mix(body, fmCloudySky(mirrored, frame.sky) * 0.7, saturate(fresnel * 1.3 + 0.08));
+}
+
 static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool frontFacing,
                              constant FMFrameUniforms &frame,
                              const device FMPointLight *lights) {
@@ -136,6 +151,8 @@ fragment FMSceneOutput fmSceneFragment(
   if (material.flags & FMMaterialFlagSand) {
     FMShore shore = {water, terrain, heights};
     color = fmSandColor(in.worldPosition, normalize(in.normal), material, frame, lights, shore);
+  } else if (material.flags & FMMaterialFlagPond) {
+    color = fmPondColor(in.worldPosition, material, frame, lights);
   } else {
     color = fmSurfaceColor(in, material, frontFacing, frame, lights);
   }

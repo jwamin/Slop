@@ -10,6 +10,14 @@ struct CollisionWorld: Sendable {
   }
 
   let level: LevelData
+  let grid: ColliderGrid
+
+  init(level: LevelData) {
+    self.level = level
+    grid = ColliderGrid(
+      colliders: level.colliders, origin: level.terrain.origin,
+      size: level.terrain.maximum - level.terrain.origin)
+  }
 
   private var terrain: Heightfield { level.terrain }
 
@@ -81,7 +89,9 @@ struct CollisionWorld: Sendable {
     var result = point
     for _ in 0..<4 {
       var moved = false
-      for collider in level.colliders {
+      // A margin beyond the radius covers what a push can bring within reach.
+      for index in grid.indices(near: result, margin: radius + 1) {
+        let collider = level.colliders[Int(index)]
         let feet = terrain.height(x: result.x, z: result.y)
         guard Self.blocks(collider, feet: feet, height: height),
           let push = Self.separation(of: result, radius: radius, from: collider)
@@ -156,12 +166,20 @@ struct CollisionWorld: Sendable {
   /// The nearest collider or terrain hit along a ray with a unit direction.
   func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>, range: Float) -> Hit? {
     var nearest = terrainHit(origin: origin, direction: direction, range: range)
-    for collider in level.colliders {
-      let limit = nearest?.distance ?? range
-      if let hit = Self.hit(collider, origin: origin, direction: direction), hit.distance <= limit {
-        nearest = hit
+    let start = SIMD2(origin.x, origin.z)
+    let end = start + SIMD2(direction.x, direction.z) * (nearest?.distance ?? range)
+    var closest: (hit: Hit, index: Int)?
+    _ = grid.allSatisfy(along: start, end, margin: 0.01) { index in
+      let limit = closest?.hit.distance ?? nearest?.distance ?? range
+      if let hit = Self.hit(level.colliders[index], origin: origin, direction: direction),
+        // Of equally near colliders the later one wins, whatever order the cells come in.
+        hit.distance < limit || (hit.distance == limit && index >= (closest?.index ?? 0))
+      {
+        closest = (hit, index)
       }
+      return true
     }
+    if let closest { nearest = closest.hit }
     return nearest
   }
 

@@ -84,7 +84,12 @@ static inline float fmExtend(float3 sample, float2 step) {
 static inline float fmWavePhase(float2 xz, float time, uint index,
                                 constant FMWaterParameters &water, thread const FMSeaNoise &noise) {
   FMWave wave = water.waves[index];
-  return 2.0 * M_PI_F / wave.wavelength * (dot(wave.direction, xz) - wave.speed * time)
+  // Round an island the crests are circles closing in; each wave has its own centre, so
+  // that they cross.
+  float travelled = water.radial > 0.0
+      ? -distance(xz, water.center + wave.direction * 20.0)
+      : dot(wave.direction, xz);
+  return 2.0 * M_PI_F / wave.wavelength * (travelled - wave.speed * time)
       + fmExtend(noise.bend[index], xz - noise.origin);
 }
 

@@ -198,13 +198,22 @@
       }
     }
 
-    /// A look out through the facade glass from inside the atrium.
+    /// Looks from places the script never goes: the atrium, the garden, the far coast and
+    /// above.
     private func atrium(session: GameSession) {
-      let eye = SIMD3<Float>(0, 2.4 + ActorMetrics.playerEyeHeight, -11)
-      for (name, yaw) in [("atrium-sea", Float(0)), ("atrium-court", Float.pi)] {
+      let eye = 2.4 + ActorMetrics.playerEyeHeight
+      let views: [(String, SIMD3<Float>, yaw: Float, pitch: Float)] = [
+        ("atrium-sea", SIMD3(0, eye, -11), 0, 0.1),
+        ("atrium-court", SIMD3(0, eye, -11), .pi, 0.1),
+        ("garden", SIMD3(0, eye, 8), .pi, 0.06),
+        ("far-coast", SIMD3(14, 3.2, 166), 0.22, 0.12),
+        ("aerial", SIMD3(0, 215, -135), .pi, -0.86),
+      ]
+      for (name, position, yaw, pitch) in views {
         let frame = RenderFrame(
-          snapshot: session.snapshot, camera: CameraPose(position: eye, yaw: yaw, pitch: 0.1),
-          time: 100, settings: RenderSettings(upscaling: .native))
+          snapshot: session.snapshot,
+          camera: CameraPose(position: position, yaw: yaw, pitch: pitch), time: 100,
+          settings: RenderSettings(upscaling: .native))
         write(frame, name: name, overlay: false)
       }
     }

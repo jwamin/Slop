@@ -35,6 +35,7 @@ enum {
   FMMaterialFlagSand = 1 << 0,     // darkens when wet near the water line
   FMMaterialFlagGlass = 1 << 1,    // baseColor.a is opacity
   FMMaterialFlagFoliage = 1 << 2,  // two-sided
+  FMMaterialFlagPond = 1 << 3,     // still water above sea level: rippled sky mirror
 };
 
 #define FM_MAX_WAVES 4
@@ -95,6 +96,11 @@ typedef struct {
   float absorptionDepth;  // water depth at which deepColor is reached
   float foamDepth;        // foam appears where the water is shallower than this
   float wetSandHeight;    // height above the water line that looks wet
+  // With `radial` above 0 the waves roll in from every side, for an island: each wave's
+  // crests are circles closing on the point `center + 20 * direction`. Otherwise they are
+  // straight and travel along `direction`.
+  simd_float2 center;  // world (x, z)
+  float radial;
 } FMWaterParameters;
 
 typedef struct {
@@ -145,7 +151,7 @@ FM_CHECK_SIZE(FMInstanceUniforms, 192);
 FM_CHECK_SIZE(FMPointLight, 48);
 FM_CHECK_SIZE(FMSkyParameters, 96);
 FM_CHECK_SIZE(FMWave, 24);
-FM_CHECK_SIZE(FMWaterParameters, 160);
+FM_CHECK_SIZE(FMWaterParameters, 176);
 FM_CHECK_SIZE(FMTerrainParameters, 24);
 FM_CHECK_SIZE(FMFrameUniforms, 544);
 

@@ -1,8 +1,8 @@
 # FullMetal
 
-A first-person shooter for Mac, iPhone and iPad using Metal 4 and MetalFX. Early development: one
-slice of the island with three waves of enemies, drawn at native resolution (MetalFX upscaling is
-not in yet).
+A first-person shooter for Mac, iPhone and iPad using Metal 4 and MetalFX. Early development: three
+waves of enemies on a round island, where a closed ring building with a glass atrium at each quarter
+surrounds a garden with a pond, a glass pavilion, orchards and groves.
 
 Needs Xcode 27.1 and OS 27. Playing needs a game controller, or a keyboard and mouse. The
 Simulator and devices without Metal 4 only show an "unsupported" screen.

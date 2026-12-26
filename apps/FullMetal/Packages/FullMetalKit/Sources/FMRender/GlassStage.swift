@@ -45,7 +45,7 @@
     }
 
     func encode(_ context: FrameContext, into commandBuffer: any MTL4CommandBuffer) throws {
-      let staticGlass = context.scene.staticItems.filter(\.isGlass)
+      let staticGlass = context.staticItems.filter(\.isGlass)
       let dynamicGlass = context.dynamicItems.filter(\.isGlass)
       guard !staticGlass.isEmpty || !dynamicGlass.isEmpty else { return }
       guard let accumulation, let revealage else {

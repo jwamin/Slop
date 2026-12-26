@@ -5,6 +5,38 @@ import simd
 @testable import FMAssets
 
 private let level = WorldGenerator.makeWorld().level
+private let sharedLevel = level
+
+/// The level's colliders bucketed by the ground they cover, so that sampling a whole island
+/// stays quick.
+private struct Buckets {
+  static let size: Float = 4
+  private var cells: [SIMD2<Int32>: [Collider]] = [:]
+
+  init(_ colliders: [Collider]) {
+    for collider in colliders {
+      let (center, reach): (SIMD2<Float>, Float) =
+        switch collider.shape {
+        case .box(let c, let half, _): (SIMD2(c.x, c.z), half.x + half.z)
+        case .cylinder(let base, let radius, _): (SIMD2(base.x, base.z), radius)
+        }
+      // A margin wider than any actor.
+      let low = Buckets.key(center - reach - 1)
+      let high = Buckets.key(center + reach + 1)
+      for x in low.x...high.x {
+        for z in low.y...high.y { cells[SIMD2(x, z), default: []].append(collider) }
+      }
+    }
+  }
+
+  private static func key(_ p: SIMD2<Float>) -> SIMD2<Int32> {
+    SIMD2(Int32((p.x / size).rounded(.down)), Int32((p.y / size).rounded(.down)))
+  }
+
+  func near(x: Float, z: Float) -> [Collider] { cells[Buckets.key(SIMD2(x, z))] ?? [] }
+}
+
+private let buckets = Buckets(level.colliders)
 
 /// The collision rules of `Conventions`, applied to an actor standing at `(x, z)`.
 private func canStand(
@@ -17,7 +49,9 @@ private func canStand(
   if z < terrain.origin.y + radius || z > terrain.maximum.y - radius { return false }
   let low = ground + 0.05
   let high = ground + height
-  for collider in level.colliders {
+  // Only the default level is bucketed.
+  let colliders = level == sharedLevel ? buckets.near(x: x, z: z) : level.colliders
+  for collider in colliders {
     switch collider.shape {
     case .box(let center, let half, let yaw):
       if center.y - half.y >= high || center.y + half.y <= low { continue }
@@ -133,26 +167,82 @@ struct LevelTests {
     }
   }
 
-  @Test func seaDoorsAreNotBlocked() {
-    let doors: [Int: Float] = [1: 4, 3: 4, 4: 3.6, 5: 6, 6: 3.6, 7: 4, 9: 4]
-    for (bay, width) in doors {
-      let angle = Layout.bayStart(bay) + Layout.bayAngle / 2
-      let along = SIMD3(cos(angle), 0, sin(angle))
-      for radius in stride(from: Layout.outerRadius - 1, through: Layout.outerRadius + 4, by: 0.25)
-      {
-        for offset in stride(from: -width / 2 + 0.4, through: width / 2 - 0.4, by: 0.25) {
-          let p = Layout.ring(angle, radius, 0) + along * offset
-          #expect(
-            canStand(
-              x: p.x, z: p.z, radius: ActorMetrics.playerRadius,
-              height: ActorMetrics.playerHeight), "door \(bay) blocked at \(p)")
+  /// Both fronts of the ring have their doors open at every quarter.
+  @Test(arguments: [0, 1, 2, 3])
+  func doorsAreNotBlocked(quarter: Int) {
+    let sides = [
+      (RingBuilding.seaDoors, Layout.outerRadius, Float(-1), Float(4)),
+      (RingBuilding.gardenDoors, Layout.innerRadius, -4, 1),
+    ]
+    for (doors, front, before, after) in sides {
+      for (offset, width) in doors {
+        let angle =
+          Layout.quarters[quarter] + Float(offset) * Layout.bayAngle
+        let along = SIMD3(cos(angle), 0, sin(angle))
+        for radius in stride(from: front + before, through: front + after, by: 0.25) {
+          for side in stride(from: -width / 2 + 0.4, through: width / 2 - 0.4, by: 0.25) {
+            let p = Layout.ring(angle, radius, 0) + along * side
+            #expect(
+              canStand(
+                x: p.x, z: p.z, radius: ActorMetrics.playerRadius,
+                height: ActorMetrics.playerHeight), "door \(offset) blocked at \(p)")
+          }
         }
       }
     }
   }
 
-  /// The boardwalk runs into the paving with no bare ground between them.
-  @Test func theWalkToTheDoorIsSurfacedAllTheWay() {
+  /// Something solid stands on every line from the sea to the garden above the ground floor,
+  /// so the ring has no gap anywhere, the closing one included.
+  @Test func theRingIsClosedAllTheWayRound() {
+    let y = Layout.floorY + Layout.groundStorey + 1.5
+    var gaps: [Float] = []
+    for step in 0..<2880 {
+      let angle = Float(step) / 2880 * 2 * .pi
+      let isSolid = stride(from: Layout.innerRadius - 1, through: Layout.outerRadius + 1, by: 0.04)
+        .contains { radius in
+          let p = Layout.ring(angle, radius, y)
+          return buckets.near(x: p.x, z: p.z).contains { collider in
+            switch collider.shape {
+            case .box(let center, let half, let yaw):
+              let d = p - center
+              return abs(d.y) <= half.y && abs(d.x * cos(yaw) - d.z * sin(yaw)) <= half.x
+                && abs(d.x * sin(yaw) + d.z * cos(yaw)) <= half.z
+            case .cylinder(let base, let size, let tall):
+              return p.y >= base.y && p.y <= base.y + tall
+                && simd_distance(SIMD2(p.x, p.z), SIMD2(base.x, base.z)) <= size
+            }
+          }
+        }
+      if !isSolid { gaps.append(angle) }
+    }
+    #expect(gaps.isEmpty, "open at \(gaps.prefix(8))")
+  }
+
+  /// The drawn floor and decks have no missing piece.
+  @Test func theFloorIsDrawnAllTheWayRound() {
+    let world = WorldGenerator.makeWorld()
+    for material in [Material.floor, .paving] {
+      var covered = [Bool](repeating: false, count: 120)
+      for instance in world.scene.staticInstances where instance.material == material.rawValue {
+        let mesh = world.scene.meshes[instance.mesh]
+        for start in stride(from: 0, to: mesh.indices.count, by: 3) {
+          let middle =
+            (0..<3).reduce(SIMD3<Float>.zero) {
+              $0 + mesh.vertices[Int(mesh.indices[start + $1])].position
+            } / 3
+          let polar = Layout.polar(x: middle.x, z: middle.z)
+          guard polar.radius > Layout.innerRadius - 1 else { continue }
+          covered[(Int((polar.angle * 60 / .pi).rounded(.down)) + 120) % 120] = true
+        }
+      }
+      #expect(covered.allSatisfy { $0 }, "\(material) has a gap")
+    }
+  }
+
+  /// The boardwalks run into the paving with no bare ground between them.
+  @Test(arguments: [0, 1, 2, 3])
+  func theWalkToEveryEntranceIsSurfacedAllTheWay(quarter: Int) {
     let world = WorldGenerator.makeWorld()
     let surfaces = [Material.timber.rawValue, Material.paving.rawValue, Material.floor.rawValue]
     var triangles: [[SIMD2<Float>]] = []
@@ -175,9 +265,12 @@ struct LevelTests {
       }
       return sides.allSatisfy { $0 >= -1e-4 } || sides.allSatisfy { $0 <= 1e-4 }
     }
-    for x: Float in [-2.9, 0.1, 2.9] {
-      for z in stride(from: Float(-44.9), through: -18, by: 0.1) {
-        #expect(triangles.contains { covers($0, SIMD2(x, z)) }, "bare at \(x), \(z)")
+    let angle = Layout.quarters[quarter]
+    let along = SIMD3(cos(angle), 0, sin(angle))
+    for side: Float in [-2.9, 0.1, 2.9] {
+      for radius in stride(from: Float(78), through: 104.9, by: 0.1) {
+        let p = Layout.ring(angle, radius, 0) + along * side
+        #expect(triangles.contains { covers($0, SIMD2(p.x, p.z)) }, "bare at \(p)")
       }
     }
   }
@@ -188,23 +281,48 @@ struct LevelTests {
     }
   }
 
+  /// Wherever the player is, a spawn point is near enough that nobody waits long, yet not on top
+  /// of them.
+  @Test func someSpawnIsNearEveryPartOfTheIsland() {
+    for radius: Float in [0, 20, 40, 55, 71, 90] {
+      for degrees in 0..<36 {
+        let p = Layout.ring(Float(degrees) / 36 * 2 * .pi, radius, 0)
+        let near = level.enemySpawns.filter {
+          let distance = simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(p.x, p.z))
+          return distance >= 12 && distance <= 45
+        }
+        #expect(near.count >= 2, "few spawns near \(p)")
+      }
+    }
+  }
+
   @Test(arguments: [
     (ActorMetrics.playerRadius, ActorMetrics.playerHeight),
     (ActorMetrics.enemyRadius, ActorMetrics.enemyHeight),
   ])
-  func everyEnemySpawnIsReachableFromThePlayer(radius: Float, height: Float) {
+  func everySpawnAndEveryPartOfTheIslandIsReachable(radius: Float, height: Float) {
     let reach = Reach(radius: radius, height: height)
     for spawn in level.enemySpawns {
       #expect(reach.contains(spawn.position), "unreachable: \(spawn.position)")
     }
-    // Sand, the atrium, both wings and the courtyard.
-    for p in [
-      SIMD3<Float>(0, 0, -49), Layout.ring(0, 66, 0), Layout.ring(-0.4, 66, 0),
-      Layout.ring(0.4, 76, 0), Layout.ring(0, 30, 0),
-    ] {
+    // Right round the garden, along the concourse and on the beach.
+    var points: [SIMD3<Float>] = [SIMD3(0, 0, -49)]
+    for degrees in stride(from: 0, to: 360, by: 5) {
+      let angle = Float(degrees) / 180 * .pi
+      points.append(Layout.ring(angle, 69.6, 0))
+      points.append(Layout.ring(angle, 56, 0))
+      points.append(Layout.ring(angle, 15.2, 0))
+      points.append(Layout.ring(angle, 84, 0))
+    }
+    for turn in Layout.quarters {
+      points.append(Layout.ring(turn, 103, 0))
+    }
+    for p in points {
       #expect(reach.contains(p), "unreachable: \(p)")
     }
+    // The sea and the pond are closed.
     #expect(!reach.contains(SIMD3(0, 0, -70)))
+    #expect(!reach.contains(Layout.ring(0, 7, 0)))
   }
 
   @Test func bordersLieBelowWadingDepth() {
@@ -213,23 +331,37 @@ struct LevelTests {
       for column in 0..<terrain.columns
       where row == 0 || column == 0 || row == terrain.rows - 1 || column == terrain.columns - 1 {
         let depth = level.waterLevel - terrain.position(column: column, row: row).y
-        #expect(depth > level.maximumWadeDepth)
+        #expect(depth > 1)
       }
     }
   }
 
-  @Test func theSeaIsNorthOfThePlayer() {
-    #expect(level.terrain.height(x: 0, z: -75) < level.waterLevel - 1)
-    #expect(!level.surfPoints.isEmpty)
+  @Test(arguments: [WorldGenerator.defaultSeed, 1, 99])
+  func theSeaAndItsSurfAreOnEverySide(seed: UInt64) {
+    let level = WorldGenerator.makeWorld(seed: seed).level
+    for degrees in stride(from: 0, to: 360, by: 5) {
+      let angle = Float(degrees) / 180 * .pi
+      let beach = Layout.ring(angle, 100, 0)
+      let sea = Layout.ring(angle, 135, 0)
+      #expect(level.terrain.height(x: beach.x, z: beach.z) > level.waterLevel)
+      #expect(level.terrain.height(x: sea.x, z: sea.z) < level.waterLevel - 1)
+    }
+    var sectors = Set<Int>()
     for point in level.surfPoints {
       #expect(abs(level.terrain.height(x: point.x, z: point.z) - level.waterLevel) < 0.15)
+      let angle = Layout.polar(x: point.x, z: point.z).angle + .pi
+      sectors.insert(Int(angle / (2 * .pi) * 16) % 16)
     }
+    #expect(sectors.count == 16)
   }
 
-  /// Floors are drawn just above the terrain, so it must be flat under them.
-  @Test func theBuildingAndForecourtStandOnFlatGround() {
-    for angle in stride(from: -Layout.halfAngle, through: Layout.halfAngle, by: 0.05) {
-      for radius in stride(from: Layout.innerRadius, through: Layout.outerRadius + 4, by: 1) {
+  /// Floors and walks are drawn just above the terrain, so it must be flat under them.
+  @Test(arguments: [WorldGenerator.defaultSeed, 1, 99])
+  func theRingAndGardenStandOnFlatGround(seed: UInt64) {
+    let level = WorldGenerator.makeWorld(seed: seed).level
+    for degrees in 0..<360 {
+      let angle = Float(degrees) / 180 * .pi
+      for radius in stride(from: Float(0), through: Layout.outerRadius + 4, by: 1) {
         let p = Layout.ring(angle, radius, 0)
         #expect(level.terrain.height(x: p.x, z: p.z) == Layout.floorY)
       }
