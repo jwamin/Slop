@@ -28,7 +28,7 @@ Nothing has been rendered, built or tested yet.
 | Labs and server halls | Emissive and point lights, GI | M2 |
 | Underground works | Darkness, shadows, haze | M2 |
 
-M1 is one wedge of the ring: a stretch of beach, the facade with an atrium, and part of the courtyard.
+M1 was first planned as one wedge of the ring. At the user's request it is now the complete ring round a garden, on a round island.
 
 ## 0. Findings that shape the plan
 
@@ -303,6 +303,14 @@ After T8 (merged; verified offscreen on the Mac only):
 - The scaler creation failure path has no test.
 - Autoplay screenshots render natively; its benchmark now measures upscaled rendering, so earlier timings do not compare.
 - Debug toggle: `-FMUpscaling native|temporal`, read at launch.
+
+After the full ring (merged; no manual play yet), minor review findings:
+- No tests for frustum culling, light selection or instanced batching.
+- Enemies can appear in plain sight from 12 m; preferring hidden or behind-the-player spawns is a design choice for the user.
+- Shots can pass through wedge-shaped gaps near the outer edge of the deck colliders (`RingBuilding.arcColliders` sizes boxes at the mean radius).
+- Debug only: `NavigationGrid.setGoal` rebuilds a collider grid and can hitch.
+- Collision candidates are gathered once per pass with a 1 m margin (theoretical miss).
+- From height the sea shows regular concentric bands.
 
 For T9 (needs hardware):
 - Check the scaler's colour, depth and motion texture usage requirements on iOS.
