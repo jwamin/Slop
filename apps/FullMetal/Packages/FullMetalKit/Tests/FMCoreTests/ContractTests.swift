@@ -204,3 +204,46 @@ struct SnapshotTests {
     #expect(RenderCapabilities(metal4: true, apple9: true, raytracing: true).tier == .full)
   }
 }
+
+struct RoundTwoContractTests {
+  @Test func activityTimeInterpolatesWithinOneActivity() {
+    func snapshot(_ activity: EnemyActivity, _ time: Float) -> WorldSnapshot {
+      WorldSnapshot(
+        enemies: [EnemyState(id: 1, position: .zero, activity: activity, activityTime: time)])
+    }
+    let same = snapshot(.dying, 0.5).interpolated(from: snapshot(.dying, 0.25), alpha: 0.5)
+    #expect(same.enemies[0].activityTime == 0.375)
+    let changed = snapshot(.dying, 0).interpolated(from: snapshot(.chasing, 2), alpha: 0.5)
+    #expect(changed.enemies[0].activityTime == 0)
+    let restarted = snapshot(.attacking, 0).interpolated(from: snapshot(.attacking, 2), alpha: 0.5)
+    #expect(restarted.enemies[0].activityTime == 0)
+  }
+
+  @Test func airborneComesFromTheLaterSnapshot() {
+    var later = WorldSnapshot()
+    later.player.isAirborne = true
+    #expect(later.interpolated(from: WorldSnapshot(), alpha: 0).player.isAirborne)
+  }
+
+  @Test func defaultsKeepRoundOneBehaviour() {
+    #expect(!RenderSettings().reducesMotion)
+    #expect(!PlayerState().isAirborne)
+    #expect(Conventions.enemyDyingDuration == 1)
+    let terrain = Heightfield(
+      origin: .zero, cellSize: 1, columns: 2, rows: 2, heights: [0, 0, 0, 0])
+    #expect(
+      LevelData(terrain: terrain, waterLevel: -1, playerSpawn: SpawnPoint(position: .zero))
+        .slabs.isEmpty)
+  }
+
+  @Test func shockwaveListKeepsAtMostEight() {
+    let waves = (0..<12).map {
+      FMShockwave(center: .zero, radius: Float($0), width: 1, strength: 1)
+    }
+    let list = FMShockwaveList(waves)
+    #expect(FM_MAX_SHOCKWAVES == 8)
+    #expect(list.count == 8)
+    #expect(list.waves.7.radius == 7)
+    #expect(FMShockwaveList([]).count == 0)
+  }
+}

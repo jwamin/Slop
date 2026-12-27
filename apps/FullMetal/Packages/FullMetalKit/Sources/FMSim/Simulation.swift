@@ -396,7 +396,13 @@ public struct Simulation: Simulating, Sendable {
     }
     separateEnemies()
     let dyingTicks = Self.ticks(tunables.dyingDuration)
-    enemies.removeAll { $0.activity == .dying && $0.activityTicks >= dyingTicks }
+    func isSpent(_ enemy: Enemy) -> Bool {
+      enemy.activity == .dying && enemy.activityTicks >= dyingTicks
+    }
+    for enemy in enemies where isSpent(enemy) {
+      events.append(.enemyExploded(id: enemy.id, position: enemy.position))
+    }
+    enemies.removeAll(where: isSpent)
   }
 
   private mutating func begin(_ activity: EnemyActivity, _ index: Int) {

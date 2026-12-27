@@ -110,3 +110,31 @@ private let arena = TestLevel.make(
   #expect(simulation.snapshot == expected)
   #expect(simulation.run(600, InputFrame(move: SIMD2(0.3, 1), fireHeld: true)) == firstRun)
 }
+
+@Test func aDestroyedEnemyExplodesAsItLeavesTheSnapshot() {
+  var simulation = Simulation(
+    level: TestLevel.make(enemies: [SIMD3(0, 0, -5)]), seed: 1,
+    tunables: TestLevel.targetPractice)
+  simulation.run(1)
+  simulation.aim(at: SIMD3(0, 1, -5))
+  var destroyed: Int?
+  var exploded: [Int] = []
+  for tick in 0..<240 {
+    let events = simulation.step(InputFrame(fireHeld: destroyed == nil))
+    for event in events {
+      if case .enemyDestroyed = event { destroyed = tick }
+      if case .enemyExploded(let id, let position) = event {
+        exploded.append(tick)
+        #expect(id == 1 && position.z == -5)
+        #expect(simulation.snapshot.enemies.isEmpty)
+      }
+    }
+    // The match ends with the last enemy still to blow up.
+    if destroyed != nil, exploded.isEmpty {
+      #expect(simulation.snapshot.enemies.map(\.activity) == [.dying])
+    }
+  }
+  let ticks = Int((Double(Conventions.enemyDyingDuration) / Conventions.tickDuration).rounded())
+  // The tick of the killing shot counts as the first.
+  #expect(exploded == [destroyed.map { $0 + ticks - 1 }])
+}

@@ -9,6 +9,7 @@ public enum GamePhase: Sendable, Equatable {
 public struct PlayerState: Sendable, Equatable {
   /// At the feet.
   public var position: SIMD3<Float>
+  /// `y` is the vertical speed while falling, otherwise 0.
   public var velocity: SIMD3<Float>
   public var yaw: Float
   public var pitch: Float
@@ -17,12 +18,15 @@ public struct PlayerState: Sendable, Equatable {
   public var secondsSinceDamaged: Float
   /// Where the latest damage came from.
   public var damageSource: SIMD3<Float>
+  /// Falling, with no ground under the feet.
+  public var isAirborne: Bool
 
   /// Creates a player state.
   public init(
     position: SIMD3<Float> = .zero, velocity: SIMD3<Float> = .zero, yaw: Float = 0,
     pitch: Float = 0, health: Float = 100, maximumHealth: Float = 100,
-    secondsSinceDamaged: Float = Conventions.neverAge, damageSource: SIMD3<Float> = .zero
+    secondsSinceDamaged: Float = Conventions.neverAge, damageSource: SIMD3<Float> = .zero,
+    isAirborne: Bool = false
   ) {
     self.position = position
     self.velocity = velocity
@@ -32,6 +36,7 @@ public struct PlayerState: Sendable, Equatable {
     self.maximumHealth = maximumHealth
     self.secondsSinceDamaged = secondsSinceDamaged
     self.damageSource = damageSource
+    self.isAirborne = isAirborne
   }
 
   /// The camera position.
@@ -180,8 +185,8 @@ public struct WorldSnapshot: Sendable, Equatable {
 
   /// Returns the state between `previous` and this snapshot, for display.
   ///
-  /// Positions, angles and velocities are interpolated; everything else is taken from this
-  /// snapshot. Entities are matched by `id`; new ones are not interpolated. Across a reset
+  /// Positions, angles and velocities are interpolated, as is an enemy's `activityTime` while
+  /// its activity is unchanged; everything else is taken from this snapshot. Entities are matched by `id`; new ones are not interpolated. Across a reset
   /// (different `epoch`) this snapshot is returned unchanged.
   ///
   /// - Parameters:
@@ -201,6 +206,9 @@ public struct WorldSnapshot: Sendable, Equatable {
       guard let old = earlier[current.id] else { continue }
       result.enemies[index].position = lerp(old.position, current.position, alpha)
       result.enemies[index].yaw = lerpAngle(old.yaw, current.yaw, alpha)
+      if old.activity == current.activity, old.activityTime <= current.activityTime {
+        result.enemies[index].activityTime = lerp(old.activityTime, current.activityTime, alpha)
+      }
     }
     return result
   }

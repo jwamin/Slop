@@ -1,3 +1,5 @@
+import FMCore
+
 /// The numbers that shape how the game plays.
 ///
 /// Distances are metres, times seconds, speeds metres per second, angles radians. Timers are
@@ -59,7 +61,7 @@ public struct SimulationTunables: Sendable, Equatable {
   /// Time an enemy takes to appear; it neither moves nor attacks.
   public var spawnDuration: Float = 0.9
   /// Time a destroyed enemy stays in the snapshot.
-  public var dyingDuration: Float = 1
+  public var dyingDuration: Float = Conventions.enemyDyingDuration
   /// Horizontal distance at which an enemy starts an attack.
   public var attackRange: Float = 1.5
   /// Extra distance a started attack still reaches.

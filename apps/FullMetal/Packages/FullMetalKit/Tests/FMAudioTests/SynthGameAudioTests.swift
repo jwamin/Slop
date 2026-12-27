@@ -89,7 +89,8 @@ private func energy(_ samples: [Float]) -> Float {
 
 @MainActor
 @Test(arguments: [
-  GameEvent.shotFired(position: .zero), .enemyDestroyed(id: 1, position: SIMD3(0, 1, -5)),
+  GameEvent.shotFired(position: .zero), .enemyExploded(id: 1, position: SIMD3(0, 1, -5)),
+  .enemyDestroyed(id: 1, position: SIMD3(0, 1, -5)),
 ])
 func eventRendersAudibly(event: GameEvent) throws {
   let harness = try Harness()

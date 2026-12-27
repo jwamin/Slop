@@ -60,3 +60,18 @@ extension FMWaterParameters {
     )
   }
 }
+
+extension FMShockwaveList {
+  /// Creates a list of at most `FM_MAX_SHOCKWAVES` shockwaves; extra ones are ignored.
+  public init(_ waves: [FMShockwave]) {
+    self.init()
+    let count = min(waves.count, Int(FM_MAX_SHOCKWAVES))
+    withUnsafeMutableBytes(of: &self.waves) { bytes in
+      let destination = bytes.bindMemory(to: FMShockwave.self)
+      for index in 0..<count {
+        destination[index] = waves[index]
+      }
+    }
+    self.count = UInt32(count)
+  }
+}

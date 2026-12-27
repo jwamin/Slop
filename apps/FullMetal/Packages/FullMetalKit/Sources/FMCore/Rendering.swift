@@ -61,14 +61,18 @@ public struct RenderSettings: Sendable, Equatable {
   /// Input size over output size per axis when upscaling; the renderer clamps it.
   public var renderScale: Float
   public var exposure: Float
+  /// Turns off weapon bob and explosion distortion.
+  public var reducesMotion: Bool
 
   /// Creates settings.
   public init(
-    upscaling: UpscalingMode = .temporal, renderScale: Float = 0.67, exposure: Float = 1
+    upscaling: UpscalingMode = .temporal, renderScale: Float = 0.67, exposure: Float = 1,
+    reducesMotion: Bool = false
   ) {
     self.upscaling = upscaling
     self.renderScale = renderScale
     self.exposure = exposure
+    self.reducesMotion = reducesMotion
   }
 }
 

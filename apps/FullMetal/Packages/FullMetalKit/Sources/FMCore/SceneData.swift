@@ -40,6 +40,9 @@ public enum ModelKind: Sendable, Hashable, CaseIterable {
   case weapon
   /// Centred on the hit point, +y along the surface normal.
   case impact
+  /// One fragment of a destroyed enemy, centred on its own origin. The renderer places,
+  /// scales and spins copies of it. A scene may have none; then none are drawn.
+  case debris
 }
 
 /// Everything static that the renderer needs.

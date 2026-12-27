@@ -9,7 +9,8 @@ private let events: [GameEvent] = [
   .impact(position: .zero, normal: SIMD3(0, 1, 0), surface: .metal),
   .enemySpawned(id: 1, position: .zero), .enemyHit(id: 1, position: .zero),
   .enemyAttacked(id: 1, position: .zero), .enemyDestroyed(id: 1, position: .zero),
-  .playerDamaged(amount: 10, source: .zero), .playerDied(position: .zero), .waveStarted(number: 1),
+  .enemyExploded(id: 1, position: .zero), .playerDamaged(amount: 10, source: .zero),
+  .playerDied(position: .zero), .waveStarted(number: 1),
   .waveCleared(number: 1), .matchWon, .matchLost,
 ]
 
@@ -24,6 +25,16 @@ func soundIsAudibleAndUnclipped(kind: SoundKind) {
 
 @Test func synthesisIsDeterministic() {
   #expect(SoundSynthesizer.samples(for: .shot) == SoundSynthesizer.samples(for: .shot))
+}
+
+@Test func theBlastOutlastsAndOutweighsTheOverload() {
+  let overload = SoundSynthesizer.samples(for: .enemyDestroyed)
+  let blast = SoundSynthesizer.samples(for: .enemyExploded)
+  #expect(overload.count < blast.count)
+  #expect(overload.map(abs).max()! < blast.map(abs).max()!)
+  // The overload is over before the blast is due.
+  let due = Double(Conventions.enemyDyingDuration) * SoundSynthesizer.sampleRate
+  #expect(Double(overload.count) < due)
 }
 
 @Test func surfLoopsWithoutAJump() throws {

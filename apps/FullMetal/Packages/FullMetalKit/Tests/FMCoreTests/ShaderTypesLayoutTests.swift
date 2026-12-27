@@ -12,6 +12,8 @@ struct ShaderTypesLayoutTests {
     check(FMMaterial.self, 48)
     check(FMInstanceUniforms.self, 192)
     check(FMPointLight.self, 48)
+    check(FMShockwave.self, 32)
+    check(FMShockwaveList.self, 272)
     check(FMSkyParameters.self, 96)
     check(FMWave.self, 24)
     check(FMWaterParameters.self, 176)
