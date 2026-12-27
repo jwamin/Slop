@@ -6,10 +6,10 @@ extension FMSkyParameters {
   public static var clearDay: FMSkyParameters {
     FMSkyParameters(
       sunDirection: simd_normalize(SIMD3(0.4, 0.7, 0.3)),
-      sunColor: SIMD3(1, 0.95, 0.85),
-      zenithColor: SIMD3(0.12, 0.3, 0.65),
-      horizonColor: SIMD3(0.6, 0.72, 0.85),
-      ambientColor: SIMD3(0.2, 0.25, 0.32),
+      sunColor: InkColor(c: 0, m: 2, y: 8, k: 0).linear,
+      zenithColor: InkColor(c: 94, m: 30, y: 0, k: 0).linear,
+      horizonColor: InkColor(c: 24, m: 4, y: 0, k: 0).linear,
+      ambientColor: InkColor(c: 51, m: 36, y: 20, k: 4).linear,
       sunIntensity: 4
     )
   }
@@ -51,9 +51,9 @@ extension FMWaterParameters {
           direction: simd_normalize(SIMD2(0.5, 1)), amplitude: 0.07, wavelength: 4,
           speed: 1.6, steepness: 0.3),
       ],
-      shallowColor: SIMD3(0.1, 0.45, 0.45),
-      deepColor: SIMD3(0.01, 0.08, 0.14),
-      foamColor: SIMD3(0.85, 0.9, 0.9),
+      shallowColor: InkColor(c: 76, m: 0, y: 28, k: 0).linear,
+      deepColor: InkColor(c: 100, m: 62, y: 18, k: 14).linear,
+      foamColor: InkColor(c: 4, m: 0, y: 1, k: 3).linear,
       absorptionDepth: 4,
       foamDepth: 0.25,
       wetSandHeight: 0.35

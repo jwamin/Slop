@@ -13,7 +13,8 @@
 ///   the near plane maps to 1, infinity to 0. Clear depth to 0 and compare with "greater".
 /// - Matrices: column-major, `clip = projection * view * model * position`.
 /// - Texture coordinates: origin top-left.
-/// - Colours: linear.
+/// - Colours: linear, and authored as process inks (`InkColor`). The renderer's last pass
+///   holds the picture to the range of those inks (`InkTable`).
 ///
 /// Surfaces and levels:
 /// - The level is solid terrain (`Heightfield`), `Slab`s and `Collider`s. There may be any
