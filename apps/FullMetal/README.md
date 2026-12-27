@@ -4,6 +4,14 @@ A first-person shooter for Mac, iPhone and iPad using Metal 4 and MetalFX. Early
 waves of enemies on a round island, where a closed ring building with a glass atrium at each quarter
 surrounds a garden with a pond, a glass pavilion, orchards and groves.
 
+Stairs in each atrium lead to two upper floors and the roof, with bridges across the atria. Enemies
+appear on every floor and follow you up and down the stairs. You can drop off a balcony or the roof
+through the gaps in the rails, without taking damage; enemies do not.
+
+A destroyed robot's power cell overloads for a second, then explodes, bending the view around it.
+The last one of a match is shown before the end screen. The system's Reduce Motion setting turns
+off that distortion and the weapon's sway while walking.
+
 Needs Xcode 27.1 and OS 27. Playing needs a game controller, or a keyboard and mouse. The
 Simulator and devices without Metal 4 only show an "unsupported" screen.
 
@@ -39,8 +47,10 @@ The game also pauses when it loses focus or a device in use disconnects.
 
 - `-FMMute`: run without the audio engine.
 - `-FMAutoplay <directory>` (Mac): a script wins one match and loses another, writes screenshots
-  and timings to the directory, then quits. Screenshots are the renderer's offscreen output with
-  the interface drawn over it, not a capture of the window.
+  and timings to the directory, then quits. The screenshots include each floor, the stairs, the
+  roof and explosions; the timings include frames rendered offscreen indoors and on the roof, with
+  and without explosions. Screenshots are the renderer's offscreen output (with the interface drawn
+  over those of the match), not a capture of the window.
 
 ```sh
 open -n DerivedData/Build/Products/Debug/FullMetal.app --args -FMAutoplay /tmp/fm-run -FMMute
