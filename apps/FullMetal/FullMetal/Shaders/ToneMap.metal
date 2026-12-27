@@ -1,4 +1,5 @@
-// HDR to the output's sRGB range; the target format applies the transfer curve.
+// HDR to the output's sRGB range, graded, then held to the range of the inks by the lookup
+// table; the target format applies the transfer curve.
 #include "FMCommon.h"
 
 vertex FMScreenVaryings fmFullscreenVertex(uint vertexID [[vertex_id]]) {
@@ -65,14 +66,14 @@ static FMBlastSample fmBlastSample(float2 ndc, float2 uv, constant FMFrameUnifor
     float rimWidth = min(0.035 + 0.05 * wave.width, 0.012 * range);
     float rim = (miss - wave.radius) / rimWidth;
     float outside = smoothstep(1.2, 2.1, range / wave.radius) * step(0.0, along);
-    result.glow += float3(0.4, 0.75, 1.15) * exp(-rim * rim) * wave.strength * outside * open;
+    result.glow += fmInkShockRim * 1.6 * exp(-rim * rim) * wave.strength * outside * open;
 
     // The fireball of the first instants, which the wave's small radius stands for.
     float young = saturate(1.0 - (wave.radius - 0.25) / 1.2);
     if (young > 0.0 && along > 0.0) {
       float core = miss / (0.22 + 0.3 * wave.radius);
       float seen = smoothstep(-0.2, 0.3, scene - max(-center.z - 0.6, fmNearestBend));
-      result.glow += float3(16.0, 8.0, 2.2) * exp(-core * core * 2.0) * young * young * seen
+      result.glow += fmInkFireball * 17.0 * exp(-core * core * 2.0) * young * young * seen
           * smoothstep(0.8, 3.0, range);
     }
 
@@ -105,12 +106,27 @@ static FMBlastSample fmBlastSample(float2 ndc, float2 uv, constant FMFrameUnifor
   return result;
 }
 
+// sRGB's transfer curve.
+static float3 fmEncodeSRGB(float3 linear) {
+  return select(1.055 * pow(linear, 1.0 / 2.4) - 0.055, linear * 12.92, linear <= 0.0031308);
+}
+
+// A livelier picture: more colour and more contrast, on the encoded values. Greys stay grey.
+static float3 fmVivid(float3 color) {
+  constexpr float saturation = 1.18;
+  constexpr float contrast = 0.22;
+  float grey = dot(color, float3(0.2126, 0.7152, 0.0722));
+  color = saturate(mix(float3(grey), color, saturation));
+  return mix(color, color * color * (3.0 - 2.0 * color), contrast);
+}
+
 fragment float4 fmToneMapFragment(
     FMScreenVaryings in [[stage_in]],
     constant FMFrameUniforms &frame [[buffer(FMBufferIndexFrame)]],
     constant FMShockwaveList &shockwaves [[buffer(FMBufferIndexShockwaves)]],
     texture2d<float> source [[texture(FMTextureIndexColor)]],
-    depth2d<float> depth [[texture(FMTextureIndexDepth)]]) {
+    depth2d<float> depth [[texture(FMTextureIndexDepth)]],
+    texture3d<float> inks [[texture(FMTextureIndexAux)]]) {
   constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
   // The sun and sky of the levels are bright: without this, sunlit sand washes out.
   constexpr float baseExposure = 0.68;
@@ -143,5 +159,9 @@ fragment float4 fmToneMapFragment(
   float3 color = max(radiance * (frame.exposure * baseExposure), 0.0);
   // Narkowicz's fit of the ACES filmic curve.
   float3 mapped = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
-  return float4(saturate(mapped), 1.0);
+  float3 graded = fmVivid(fmEncodeSRGB(saturate(mapped)));
+  // The first and last entries are at the centres of the first and last texels.
+  float size = inks.get_width();
+  float3 entry = (graded * (size - 1.0) + 0.5) / size;
+  return float4(inks.sample(linearSampler, entry).rgb, 1.0);
 }

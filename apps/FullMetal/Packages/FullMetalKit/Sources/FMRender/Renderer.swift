@@ -97,7 +97,8 @@
         try WaterStage(device: device, pipelines: pipelines),
         try GlassStage(device: device, pipelines: pipelines),
       ]
-      toneMap = try ToneMapPass(pipelines: pipelines, outputFormat: Self.outputPixelFormat)
+      toneMap = try ToneMapPass(
+        device: device, pipelines: pipelines, outputFormat: Self.outputPixelFormat)
       var modeOverride: UpscalingMode?
       #if DEBUG
         modeOverride = Upscaling.modeOverride(
@@ -144,6 +145,8 @@
     public func configure(_ layer: CAMetalLayer) {
       layer.device = device
       layer.pixelFormat = Self.outputPixelFormat
+      // Say what the pixels are, so that a wider screen does not stretch them past the inks.
+      layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
       layer.framebufferOnly = true
       layer.maximumDrawableCount = Self.framesInFlight
       attach(layer)
@@ -234,6 +237,7 @@
       try checkStatus()
       let outputSize = SIMD2(output.width, output.height)
       try resizeIfNeeded(output: outputSize, settings: frame.settings)
+      try toneMap.prepare(residency: residency)
       guard let targets else { throw RendererError.creationFailed("render targets") }
 
       // Wait for the frame that last used this slot.
