@@ -4,27 +4,31 @@ import simd
 
 @testable import FMAssets
 
-private let level = WorldGenerator.makeWorld().level
-private let sharedLevel = level
+private let world = WorldGenerator.makeWorld()
+private let level = world.level
 
 /// The level's colliders bucketed by the ground they cover, so that sampling a whole island
 /// stays quick.
 private struct Buckets {
   static let size: Float = 4
-  private var cells: [SIMD2<Int32>: [Collider]] = [:]
+  private var colliderCells: [SIMD2<Int32>: [Collider]] = [:]
+  private var slabCells: [SIMD2<Int32>: [Slab]] = [:]
 
-  init(_ colliders: [Collider]) {
-    for collider in colliders {
+  init(_ level: LevelData) {
+    for collider in level.colliders {
       let (center, reach): (SIMD2<Float>, Float) =
         switch collider.shape {
         case .box(let c, let half, _): (SIMD2(c.x, c.z), half.x + half.z)
         case .cylinder(let base, let radius, _): (SIMD2(base.x, base.z), radius)
         }
       // A margin wider than any actor.
-      let low = Buckets.key(center - reach - 1)
-      let high = Buckets.key(center + reach + 1)
-      for x in low.x...high.x {
-        for z in low.y...high.y { cells[SIMD2(x, z), default: []].append(collider) }
+      for key in Buckets.keys(center - reach - 1, center + reach + 1) {
+        colliderCells[key, default: []].append(collider)
+      }
+    }
+    for slab in level.slabs {
+      for key in Buckets.keys(slab.minimum - 1, slab.maximum + 1) {
+        slabCells[key, default: []].append(slab)
       }
     }
   }
@@ -33,25 +37,48 @@ private struct Buckets {
     SIMD2(Int32((p.x / size).rounded(.down)), Int32((p.y / size).rounded(.down)))
   }
 
-  func near(x: Float, z: Float) -> [Collider] { cells[Buckets.key(SIMD2(x, z))] ?? [] }
+  private static func keys(_ low: SIMD2<Float>, _ high: SIMD2<Float>) -> [SIMD2<Int32>] {
+    let (a, b) = (key(low), key(high))
+    return (a.x...b.x).flatMap { x in (a.y...b.y).map { SIMD2(x, $0) } }
+  }
+
+  func near(x: Float, z: Float) -> [Collider] { colliderCells[Buckets.key(SIMD2(x, z))] ?? [] }
+  func slabs(x: Float, z: Float) -> [Slab] { slabCells[Buckets.key(SIMD2(x, z))] ?? [] }
 }
 
-private let buckets = Buckets(level.colliders)
+private let buckets = Buckets(level)
 
-/// The collision rules of `Conventions`, applied to an actor standing at `(x, z)`.
+/// `LevelData.groundHeight`, looking only at the slabs near the point.
+private func ground(x: Float, z: Float, feet: Float) -> Float {
+  buckets.slabs(x: x, z: z).reduce(level.terrain.height(x: x, z: z)) { ground, slab in
+    max(ground, slab.support(x: x, z: z, feet: feet) ?? ground)
+  }
+}
+
+/// The collision rules of `Conventions`, applied to an actor at `(x, z)` whose feet were at
+/// `feet`; `nil` feet means on the terrain.
 private func canStand(
-  x: Float, z: Float, radius: Float, height: Float, in level: LevelData = level
+  x: Float, z: Float, radius: Float, height: Float, feet: Float? = nil
 ) -> Bool {
   let terrain = level.terrain
-  let ground = terrain.height(x: x, z: z)
-  if level.waterLevel - ground > level.maximumWadeDepth { return false }
+  let floor = terrain.height(x: x, z: z)
+  let stand = ground(x: x, z: z, feet: feet ?? floor)
+  if stand == floor && level.waterLevel - floor > level.maximumWadeDepth { return false }
   if x < terrain.origin.x + radius || x > terrain.maximum.x - radius { return false }
   if z < terrain.origin.y + radius || z > terrain.maximum.y - radius { return false }
-  let low = ground + 0.05
-  let high = ground + height
-  // Only the default level is bucketed.
-  let colliders = level == sharedLevel ? buckets.near(x: x, z: z) : level.colliders
-  for collider in colliders {
+  return !isBlocked(x: x, z: z, radius: radius, height: height, at: stand)
+}
+
+/// Whether a slab or collider overlaps an actor with its feet at `stand`.
+private func isBlocked(x: Float, z: Float, radius: Float, height: Float, at stand: Float) -> Bool {
+  let low = stand + 0.05
+  let high = stand + height
+  if buckets.slabs(x: x, z: z).contains(where: {
+    $0.obstructs(x: x, z: z, radius: radius, feet: stand, height: height)
+  }) {
+    return true
+  }
+  for collider in buckets.near(x: x, z: z) {
     switch collider.shape {
     case .box(let center, let half, let yaw):
       if center.y - half.y >= high || center.y + half.y <= low { continue }
@@ -62,65 +89,98 @@ private func canStand(
       let localX = d.x * cos(yaw) - d.z * sin(yaw)
       let localZ = d.x * sin(yaw) + d.z * cos(yaw)
       let outside = SIMD2(max(abs(localX) - half.x, 0), max(abs(localZ) - half.z, 0))
-      if simd_length(outside) < radius { return false }
+      if simd_length(outside) < radius { return true }
     case .cylinder(let base, let size, let tall):
       if base.y >= high || base.y + tall <= low { continue }
-      if simd_distance(SIMD2(x, z), SIMD2(base.x, base.z)) < radius + size { return false }
+      if simd_distance(SIMD2(x, z), SIMD2(base.x, base.z)) < radius + size { return true }
     }
   }
-  return true
+  return false
 }
 
-/// Flood fill over a fine grid from the player spawn.
+/// Flood fill over a fine grid from the player spawn, over every floor. It never steps off an
+/// edge, as enemies may not.
 private struct Reach {
-  static let cell: Float = 0.3
-  let radius: Float
-  private var visited: Set<SIMD2<Int32>> = []
+  static let cell: Float = 0.25
+  private var visited: Set<SIMD3<Int32>> = []
+  /// Where nothing stops a step off an edge, at the height stepped from.
+  private(set) var falls: [SIMD3<Float>] = []
 
   init(radius: Float, height: Float) {
-    self.radius = radius
-    let start = Reach.key(level.playerSpawn.position)
-    var frontier = [start]
+    let spawn = level.playerSpawn.position
+    let start = Reach.key(spawn.x, spawn.y, spawn.z)
+    var frontier = [(SIMD2(start.x, start.z), spawn.y)]
     visited = [start]
     let maximumRise = tan(ActorMetrics.maximumWalkableSlope) * Reach.cell
-    while let current = frontier.popLast() {
+    while let (current, feet) = frontier.popLast() {
       let from = SIMD2(Float(current.x), Float(current.y)) * Reach.cell
       for step: SIMD2<Int32> in [SIMD2(1, 0), SIMD2(-1, 0), SIMD2(0, 1), SIMD2(0, -1)] {
         let next = current &+ step
-        if visited.contains(next) { continue }
         let p = SIMD2(Float(next.x), Float(next.y)) * Reach.cell
-        let rise =
-          level.terrain.height(x: p.x, z: p.y) - level.terrain.height(x: from.x, z: from.y)
-        guard rise <= maximumRise, canStand(x: p.x, z: p.y, radius: radius, height: height)
-        else { continue }
-        visited.insert(next)
-        frontier.append(next)
+        let stand = ground(x: p.x, z: p.y, feet: feet)
+        let key = Reach.key(p.x, stand, p.y)
+        if stand < feet - ActorMetrics.stepHeight {
+          // A move that leaves the actor in the air is judged at its current height.
+          if !isBlocked(x: p.x, z: p.y, radius: radius, height: height, at: feet) {
+            falls.append(SIMD3(p.x, feet, p.y))
+          }
+          continue
+        }
+        if visited.contains(key) { continue }
+        if stand == level.terrain.height(x: p.x, z: p.y),
+          stand - level.terrain.height(x: from.x, z: from.y) > maximumRise
+        {
+          continue
+        }
+        guard canStand(x: p.x, z: p.y, radius: radius, height: height, feet: feet) else {
+          continue
+        }
+        visited.insert(key)
+        frontier.append((next, stand))
       }
     }
   }
 
-  static func key(_ p: SIMD3<Float>) -> SIMD2<Int32> {
-    SIMD2(Int32((p.x / cell).rounded()), Int32((p.z / cell).rounded()))
+  /// Surfaces above one another are at least a doorway apart, so 1.9 m bands tell them apart.
+  private static func key(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Int32> {
+    SIMD3(
+      Int32((x / cell).rounded()), Int32(((y - Layout.floorY) / 1.9).rounded()),
+      Int32((z / cell).rounded()))
   }
 
-  func contains(_ p: SIMD3<Float>) -> Bool { visited.contains(Reach.key(p)) }
+  func contains(_ p: SIMD3<Float>) -> Bool { visited.contains(Reach.key(p.x, p.y, p.z)) }
 }
 
 struct LevelTests {
   @Test(arguments: [WorldGenerator.defaultSeed, 1, 99])
   func spawnsAreOnTheGroundAndClear(seed: UInt64) {
-    let level = WorldGenerator.makeWorld(seed: seed).level
-    #expect(level.enemySpawns.count >= 5)
-    for (spawn, radius) in [(level.playerSpawn, ActorMetrics.playerRadius)]
-      + level.enemySpawns.map({ ($0, ActorMetrics.enemyRadius) })
+    let other = WorldGenerator.makeWorld(seed: seed).level
+    #expect(other.enemySpawns.count >= 5)
+    for (spawn, radius) in [(other.playerSpawn, ActorMetrics.playerRadius)]
+      + other.enemySpawns.map({ ($0, ActorMetrics.enemyRadius) })
     {
       let p = spawn.position
-      #expect(p.y == level.terrain.height(x: p.x, z: p.z))
-      #expect(p.y > level.waterLevel)
+      #expect(p.y == other.groundHeight(x: p.x, z: p.z, feet: p.y))
+      #expect(p.y > other.waterLevel)
+    }
+    // The building, and so what is clear in it, is the same whatever the seed.
+    for spawn in other.enemySpawns where spawn.position.y > Layout.floorY + 1 {
+      let p = spawn.position
+      #expect(level.enemySpawns.contains { $0.position == p })
+    }
+    for spawn in level.enemySpawns + [level.playerSpawn] {
+      let p = spawn.position
       #expect(
         canStand(
-          x: p.x, z: p.z, radius: radius + 0.1, height: ActorMetrics.playerHeight, in: level))
+          x: p.x, z: p.z, radius: ActorMetrics.enemyRadius + 0.1,
+          height: ActorMetrics.enemyHeight, feet: p.y), "blocked at \(p)")
     }
+  }
+
+  @Test(arguments: [1, 2, 3])
+  func thereAreSpawnsOnEveryFloor(floor: Int) {
+    let y = Layout.levelHeight(floor)
+    #expect(level.enemySpawns.filter { $0.position.y == y }.count >= 4)
   }
 
   /// The camera must not get inside a boulder, so its collider encloses the drawn stone.
@@ -149,7 +209,6 @@ struct LevelTests {
   }
 
   @Test func palmTrunksStopShotsAllTheWayUp() {
-    let world = WorldGenerator.makeWorld()
     let palms = world.scene.staticInstances.filter { $0.material == Material.bark.rawValue }
       .filter { world.scene.meshes[$0.mesh].vertices.contains { $0.position.y > 6 } }
     #expect(!palms.isEmpty)
@@ -194,8 +253,9 @@ struct LevelTests {
 
   /// Something solid stands on every line from the sea to the garden above the ground floor,
   /// so the ring has no gap anywhere, the closing one included.
-  @Test func theRingIsClosedAllTheWayRound() {
-    let y = Layout.floorY + Layout.groundStorey + 1.5
+  @Test(arguments: [1, 2])
+  func theRingIsClosedAllTheWayRound(floor: Int) {
+    let y = Layout.levelHeight(floor) + 1.3
     var gaps: [Float] = []
     for step in 0..<2880 {
       let angle = Float(step) / 2880 * 2 * .pi
@@ -221,7 +281,6 @@ struct LevelTests {
 
   /// The drawn floor and decks have no missing piece.
   @Test func theFloorIsDrawnAllTheWayRound() {
-    let world = WorldGenerator.makeWorld()
     for material in [Material.floor, .paving] {
       var covered = [Bool](repeating: false, count: 120)
       for instance in world.scene.staticInstances where instance.material == material.rawValue {
@@ -232,7 +291,9 @@ struct LevelTests {
               $0 + mesh.vertices[Int(mesh.indices[start + $1])].position
             } / 3
           let polar = Layout.polar(x: middle.x, z: middle.z)
-          guard polar.radius > Layout.innerRadius - 1 else { continue }
+          guard polar.radius > Layout.innerRadius - 1, middle.y < Layout.floorY + 0.5 else {
+            continue
+          }
           covered[(Int((polar.angle * 60 / .pi).rounded(.down)) + 120) % 120] = true
         }
       }
@@ -243,7 +304,6 @@ struct LevelTests {
   /// The boardwalks run into the paving with no bare ground between them.
   @Test(arguments: [0, 1, 2, 3])
   func theWalkToEveryEntranceIsSurfacedAllTheWay(quarter: Int) {
-    let world = WorldGenerator.makeWorld()
     let surfaces = [Material.timber.rawValue, Material.paving.rawValue, Material.floor.rawValue]
     var triangles: [[SIMD2<Float>]] = []
     for instance in world.scene.staticInstances where surfaces.contains(instance.material) {
@@ -306,23 +366,236 @@ struct LevelTests {
       #expect(reach.contains(spawn.position), "unreachable: \(spawn.position)")
     }
     // Right round the garden, along the concourse and on the beach.
-    var points: [SIMD3<Float>] = [SIMD3(0, 0, -49)]
+    var points: [SIMD3<Float>] = [SIMD3(0, Layout.floorY, -49)]
+    points[0].y = level.terrain.height(x: 0, z: -49)
     for degrees in stride(from: 0, to: 360, by: 5) {
       let angle = Float(degrees) / 180 * .pi
-      points.append(Layout.ring(angle, 69.6, 0))
-      points.append(Layout.ring(angle, 56, 0))
-      points.append(Layout.ring(angle, 15.2, 0))
-      points.append(Layout.ring(angle, 84, 0))
+      for r: Float in [69.6, 56, 15.2, 84] {
+        var p = Layout.ring(angle, r, 0)
+        p.y = level.terrain.height(x: p.x, z: p.z)
+        points.append(p)
+      }
     }
     for turn in Layout.quarters {
-      points.append(Layout.ring(turn, 103, 0))
+      var p = Layout.ring(turn, 103, 0)
+      p.y = level.terrain.height(x: p.x, z: p.z)
+      points.append(p)
+    }
+    // Every upper floor and the roof: along the middle and both balconies of every wing, and
+    // across every bridge.
+    for floor in 1...3 {
+      let y = Layout.levelHeight(floor)
+      for turn in Layout.quarters {
+        for i in 0..<UpperFloors.segments {
+          let angle = UpperFloors.wingStart(turn) + (Float(i) + 0.5) * UpperFloors.segmentAngle
+          for r: Float in [62.5, 69.8, 80] {
+            points.append(Layout.ring(angle, r, y))
+          }
+        }
+        for offset: Float in [-0.1, 0, 0.1] {
+          points.append(Layout.ring(turn + offset, 71, y))
+        }
+      }
     }
     for p in points {
       #expect(reach.contains(p), "unreachable: \(p)")
     }
     // The sea and the pond are closed.
-    #expect(!reach.contains(SIMD3(0, 0, -70)))
-    #expect(!reach.contains(Layout.ring(0, 7, 0)))
+    #expect(!reach.contains(SIMD3(0, level.terrain.height(x: 0, z: -70), -70)))
+    #expect(!reach.contains(Layout.ring(0, 7, Layout.floorY)))
+  }
+
+  /// A nose past the edge of a drop would look like a ledge that nobody can stand on.
+  @Test func noNoseIsDrawnBelowTheDrops() {
+    let shell = world.scene.staticInstances.filter { $0.material == Material.shell.rawValue }
+      .flatMap { world.scene.meshes[$0.mesh].vertices.map(\.position) }
+    for floor in 1...3 {
+      let y = Layout.levelHeight(floor)
+      let edge = Layout.deckRadii(floor).lowerBound
+      let nose = shell.filter { p in
+        let polar = Layout.polar(x: p.x, z: p.z)
+        return p.y > y - 0.4 && p.y < y && polar.radius > edge - 0.36 && polar.radius < edge - 0.05
+          && UpperFloors.dropAngles.contains {
+            abs(remainder(polar.angle - $0, 2 * .pi)) < UpperFloors.segmentAngle / 2 - 0.005
+          }
+      }
+      #expect(nose.isEmpty, "a ledge on floor \(floor) at \(nose.prefix(3))")
+    }
+  }
+
+  /// The rails hold everywhere: the only ways off an edge are the gaps left to drop through.
+  @Test func edgesAreRailedExceptAtTheDrops() {
+    let reach = Reach(radius: ActorMetrics.playerRadius, height: ActorMetrics.playerHeight)
+    var used = Set<SIMD2<Int>>()
+    var leaks: [SIMD3<Float>] = []
+    for p in reach.falls {
+      let polar = Layout.polar(x: p.x, z: p.z)
+      let floor = (1...3).first { abs(Layout.levelHeight($0) - p.y) < 0.01 }
+      let gap = UpperFloors.dropAngles.firstIndex {
+        abs(remainder(polar.angle - $0, 2 * .pi)) <= UpperFloors.segmentAngle / 2
+      }
+      if let floor, let gap, polar.radius < Layout.deckRadii(floor).lowerBound + 0.01 {
+        used.insert(SIMD2(floor, gap))
+      } else {
+        leaks.append(p)
+      }
+    }
+    #expect(leaks.isEmpty, "\(leaks.count) unrailed, first \(leaks.prefix(6))")
+    // And every gap can be stepped through.
+    #expect(used.count == 3 * UpperFloors.dropAngles.count)
+  }
+
+  /// The glass of a vault stays over its own atrium, so the roof beside it has no unseen wall.
+  @Test func vaultsDoNotReachOverTheRoof() {
+    var strips = 0
+    for collider in level.colliders {
+      guard case .box(let center, let half, let yaw) = collider.shape, collider.surface == .glass,
+        center.y > Layout.roofY, abs(half.z - 0.8) < 0.001
+      else { continue }
+      strips += 1
+      for side: Float in [-1, 1] {
+        for end: Float in [-1, 1] {
+          let corner = center + simd_quatf.yaw(yaw).act(SIMD3(side * half.x, 0, end * half.z))
+          let polar = Layout.polar(x: corner.x, z: corner.z)
+          let beyond = abs(remainder(polar.angle, .pi / 2)) - Layout.atriumHalfAngle
+          #expect(beyond * polar.radius < 0.06, "\(beyond * polar.radius) m over the roof")
+        }
+      }
+    }
+    #expect(strips == 4 * 3 * 10)
+  }
+
+  @Test func stairsAreGentleAndJoinTheirFloors() {
+    for (number, flight) in Circulation.flights.enumerated() {
+      #expect(flight.from == number)
+      let rise = Layout.levelHeight(number + 1) - Layout.levelHeight(number)
+      #expect(atan(rise / abs(flight.top - flight.bottom)) <= 30 * .pi / 180)
+    }
+    // Nothing walkable is steeper.
+    for slab in level.slabs {
+      #expect(slab.normal.y >= cos(30 * .pi / 180))
+    }
+  }
+
+  /// Along the middle and both edges of every flight and its landings the ground is where
+  /// the plan says, and there are 2.2 m of headroom: the way out under the vault included.
+  @Test(arguments: [0, 1, 2, 3])
+  func stairsHaveHeadroom(quarter: Int) {
+    let turn = Layout.quarters[quarter]
+    for flight in Circulation.flights {
+      let low = Layout.levelHeight(flight.from)
+      let high = Layout.levelHeight(flight.from + 1)
+      let along: Float = flight.top > flight.bottom ? 1 : -1
+      let inset = ActorMetrics.enemyRadius + 0.12
+      for v in [
+        flight.v.lowerBound + inset, (flight.v.lowerBound + flight.v.upperBound) / 2,
+        flight.v.upperBound - inset,
+      ] {
+        let first = flight.from == 0 ? flight.bottom : -along * Circulation.wingEnd(v)
+        let last = along * Circulation.wingEnd(v)
+        var feet = low
+        for u in stride(from: first, through: last, by: along * 0.1) {
+          let p = Circulation.point(turn, u, v, 0)
+          let t = simd_clamp((u - flight.bottom) / (flight.top - flight.bottom), 0, 1)
+          let expected = lerp(low, high, t)
+          #expect(abs(ground(x: p.x, z: p.z, feet: feet) - expected) < 0.01, "\(u), \(v)")
+          #expect(
+            canStand(
+              x: p.x, z: p.z, radius: ActorMetrics.enemyRadius, height: 2.2, feet: feet),
+            "blocked on flight \(flight.from) at \(u), \(v)")
+          feet = expected
+        }
+      }
+    }
+  }
+
+  /// No crack between the slabs of a floor, the bridges and the ends of the wings included.
+  @Test(arguments: [1, 2, 3])
+  func floorsHaveNoGaps(floor: Int) {
+    let y = Layout.levelHeight(floor)
+    let edges = Layout.deckRadii(floor)
+    for step in 0..<7200 {
+      let angle = Float(step) / 7200 * 2 * .pi
+      let fromQuarter = remainder(angle, .pi / 2)
+      let inWing = abs(fromQuarter) >= Layout.atriumHalfAngle
+      let radii =
+        inWing
+        ? (edges.lowerBound + 0.05)...(edges.upperBound - 0.05)
+        : (Circulation.bridge.lowerBound + 0.05)...(Circulation.bridge.upperBound - 0.05)
+      for radius in stride(from: radii.lowerBound, through: radii.upperBound, by: 0.5) {
+        let p = Layout.ring(angle, radius, y)
+        #expect(ground(x: p.x, z: p.z, feet: y) == y, "hole at \(angle), \(radius)")
+      }
+    }
+  }
+
+  /// What is drawn is what is walked on: a drawn face lies on the top of every slab.
+  @Test func slabTopsAreDrawn() {
+    var faces: [SIMD2<Int32>: [[SIMD3<Float>]]] = [:]
+    func key(_ x: Float, _ z: Float) -> SIMD2<Int32> {
+      SIMD2(Int32((x / 4).rounded(.down)), Int32((z / 4).rounded(.down)))
+    }
+    for instance in world.scene.staticInstances
+    where instance.transform == matrix_identity_float4x4 {
+      let mesh = world.scene.meshes[instance.mesh]
+      for start in stride(from: 0, to: mesh.indices.count, by: 3) {
+        let v = (0..<3).map { mesh.vertices[Int(mesh.indices[start + $0])] }
+        guard v.allSatisfy({ $0.normal.y > 0.8 }) else { continue }
+        let p = v.map(\.position)
+        let low = key(p.map(\.x).min()!, p.map(\.z).min()!)
+        let high = key(p.map(\.x).max()!, p.map(\.z).max()!)
+        for x in low.x...high.x {
+          for z in low.y...high.y { faces[SIMD2(x, z), default: []].append(p) }
+        }
+      }
+    }
+    for slab in level.slabs {
+      let middle = slab.corners.reduce(SIMD2<Float>.zero, +) / 4
+      for corner in slab.corners + [middle] {
+        // A little inside, clear of the edges.
+        let p = corner + (middle - corner) * 0.15
+        let y = slab.height(x: p.x, z: p.y)
+        let drawn = (faces[key(p.x, p.y)] ?? []).contains { t in
+          let (a, b, c) = (t[0], t[1], t[2])
+          let d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+          guard abs(d) > 1e-9 else { return false }
+          let u = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.y - c.z)) / d
+          let v = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.y - c.z)) / d
+          guard u >= -0.01, v >= -0.01, u + v <= 1.01 else { return false }
+          // A tread is level, so it strays from the slope by half its rise.
+          return abs(u * a.y + v * b.y + (1 - u - v) * c.y - y) < 0.12
+        }
+        #expect(drawn, "nothing drawn at \(p), \(y)")
+      }
+    }
+  }
+
+  /// Every way off the balconies and roof leads down to open ground.
+  @Test func dropsAreOpenAndLandOnClearGround() {
+    #expect(UpperFloors.dropAngles.count == 8)
+    for floor in 1...3 {
+      let y = Layout.levelHeight(floor)
+      let edge = Layout.deckRadii(floor).lowerBound
+      for angle in UpperFloors.dropAngles {
+        for radius in stride(from: edge - 0.1, through: edge + 0.8, by: 0.1) {
+          let p = Layout.ring(angle, radius, y)
+          #expect(
+            !isBlocked(
+              x: p.x, z: p.z, radius: ActorMetrics.playerRadius,
+              height: ActorMetrics.playerHeight, at: y),
+            "in the way of the gap at \(angle), floor \(floor)")
+        }
+      }
+    }
+    for angle in UpperFloors.dropAngles {
+      for radius in stride(from: Layout.innerRadius - 4.5, to: Layout.innerRadius - 2, by: 0.25) {
+        let p = Layout.ring(angle, radius, 0)
+        #expect(
+          canStand(
+            x: p.x, z: p.z, radius: ActorMetrics.playerRadius,
+            height: 11), "something under the gap at \(angle)")
+      }
+    }
   }
 
   @Test func bordersLieBelowWadingDepth() {
