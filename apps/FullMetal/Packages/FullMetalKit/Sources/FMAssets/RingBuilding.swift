@@ -305,7 +305,8 @@ enum RingBuilding {
       rotation: .yaw(yaw) * .pitch(0.25))
     if Layout.bayOffset(bay) == 0 {
       scene.light(
-        Layout.ring(angle, 73, floorY + 10.6), SIMD3(0.65, 0.82, 1), radius: 20, intensity: 24)
+        Layout.ring(angle, 73, floorY + 10.6), InkColor(c: 20, m: 2, y: 0, k: 0).linear, radius: 20,
+        intensity: 24)
     }
   }
 
@@ -377,7 +378,8 @@ enum RingBuilding {
       thickness: 0.05, segments: 24, sides: 6)
     if litBays.contains(Layout.bayOffset(bay)) {
       scene.light(
-        Layout.ring(angle, 71, floorY + 3.9), SIMD3(1, 0.86, 0.66), radius: 13, intensity: 10)
+        Layout.ring(angle, 71, floorY + 3.9), InkColor(c: 0, m: 6, y: 22, k: 0).linear, radius: 13,
+        intensity: 10)
     }
   }
 

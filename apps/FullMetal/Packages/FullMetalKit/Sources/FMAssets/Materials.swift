@@ -58,7 +58,7 @@ enum Material: Int, CaseIterable {
         InkColor(c: 46, m: 12, y: 100, k: 4), rough: 0.8, flags: FMMaterialFlagFoliage)
     case .meadowBlade:
       Self.make(
-        InkColor(c: 18, m: 20, y: 95, k: 5), rough: 0.8, flags: FMMaterialFlagFoliage)
+        InkColor(c: 18, m: 20, y: 60, k: 5), rough: 0.8, flags: FMMaterialFlagFoliage)
     case .petalGold:
       Self.make(
         InkColor(c: 0, m: 18, y: 100, k: 0), rough: 0.6, flags: FMMaterialFlagFoliage)
@@ -69,22 +69,22 @@ enum Material: Int, CaseIterable {
       Self.make(
         InkColor(c: 0, m: 80, y: 12, k: 0), rough: 0.6, flags: FMMaterialFlagFoliage)
     case .rock: Self.make(InkColor(c: 56, m: 50, y: 51, k: 2), rough: 0.85)
-    case .enemyShell: Self.make(InkColor(c: 0, m: 36, y: 100, k: 10), rough: 0.38, metal: 0.45)
+    case .enemyShell: Self.make(InkColor(c: 0, m: 26, y: 100, k: 10), rough: 0.38, metal: 0.45)
     case .enemyFrame: Self.make(InkColor(c: 86, m: 83, y: 73, k: 4), rough: 0.33, metal: 0.9)
     case .enemyEye:
       Self.make(
         InkColor(c: 0, m: 100, y: 100, k: 2), rough: 0.2,
-        glow: InkColor(c: 0, m: 90, y: 100, k: 0).linear * 11)
+        glow: InkColor(c: 0, m: 90, y: 100, k: 0).linear * 2.5)
     case .enemyVent:
       Self.make(
         InkColor(c: 0, m: 66, y: 100, k: 0), rough: 0.4,
         glow: InkColor(c: 0, m: 50, y: 100, k: 0).linear * 3.3)
-    case .weaponShell: Self.make(InkColor(c: 14, m: 10, y: 6, k: 0), rough: 0.32, metal: 0.35)
+    case .weaponShell: Self.make(InkColor(c: 34, m: 24, y: 16, k: 8), rough: 0.32, metal: 0.35)
     case .weaponFrame: Self.make(InkColor(c: 95, m: 90, y: 80, k: 4), rough: 0.38, metal: 0.75)
     case .weaponGlow:
       Self.make(
         InkColor(c: 100, m: 20, y: 10, k: 10), rough: 0.2,
-        glow: InkColor(c: 85, m: 0, y: 10, k: 0).linear * 1.4)
+        glow: InkColor(c: 60, m: 0, y: 10, k: 0).linear * 1.8)
     case .glove: Self.make(InkColor(c: 100, m: 99, y: 93, k: 5), rough: 0.75)
     case .scorch: Self.make(InkColor(c: 93, m: 95, y: 100, k: 43), rough: 0.9)
     case .spark:

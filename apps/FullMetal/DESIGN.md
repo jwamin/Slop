@@ -32,6 +32,8 @@ Colour is never the only signal: pair it with a word, symbol or shape.
 - Materials (`FMAssets/Materials.swift`), sky, water and lights are `InkColor`s; a glow or light
   is an ink times a brightness. Shader colour constants are at the top of `FMCommon.h`, each with
   its inks, and a test checks them.
+- The sand shader scales its inks by two plain factors, which are light on grains rather than
+  colours of their own: (0.93, 0.87, 0.78) on all sand, and (0.48, 0.45, 0.42) where it is wet.
 - The last pass grades the picture (saturation 1.18, contrast 0.22, in `ToneMap.metal`) and then
   looks each pixel up in `InkTable`: a colour the inks can show is unchanged; any other becomes
   the nearest ink colour of the same hue. So bright neons (cyan glows above all) show deeper.
@@ -62,8 +64,8 @@ choices; `MenuScaffold` to fit a menu to the window; `DevicePanel` for missing i
 ## Icon
 
 `RingMark`, the ring building as a gun sight, on `electric` (dark: `navy`; tinted: greys).
-It has an outline but no shadow, which notched at the gaps; the outline is
-dropped at 32 pixels and under. The Swift view is the master; export
+It has an outline but no shadow, which notched at the gaps. At 32 pixels
+and under the outline is dropped and the dot is `cream`. The Swift view is the master; export
 the PNGs by running the tests with `TEST_RUNNER_FM_SCREENSHOTS=1` set, then copy `icon-*.png`
 from the printed folder into `AppIcon.appiconset`.
 

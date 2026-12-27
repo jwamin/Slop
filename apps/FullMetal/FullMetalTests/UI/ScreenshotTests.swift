@@ -160,7 +160,8 @@ struct ScreenshotTests {
     for pixels in [16, 32, 64, 128, 256, 512, 1024] {
       let mac = ZStack {
         RoundedRectangle(cornerRadius: 185, style: .continuous).fill(Palette.electric.color)
-        RingMark(isSimplified: pixels <= 32)
+        // A tomato dot sinks into the blue at the smallest sizes.
+        RingMark(dot: pixels <= 32 ? Palette.cream : Palette.tomato, isSimplified: pixels <= 32)
       }
       .frame(width: 824, height: 824)
       .frame(width: 1024, height: 1024)

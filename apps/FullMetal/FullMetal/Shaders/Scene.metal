@@ -143,7 +143,7 @@ static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool front
   if (overload > 0.0) {
     float facing = saturate(dot(normal, normalize(frame.cameraPosition - in.worldPosition)));
     float3 hot = mix(fmInkOverloadGold * 4.5 * (0.3 + 1.4 * pow(facing, 4.0)),
-                     fmInkOverloadBlue * 20.0, pow(1.0 - facing, 3.0));
+                     fmInkOverloadBlue * 3.0, smoothstep(0.08, 0.6, 1.0 - facing));
     // Squared, so that the first of a glow this bright does not show as a jump.
     color = mix(color, hot, overload * overload);
   }
