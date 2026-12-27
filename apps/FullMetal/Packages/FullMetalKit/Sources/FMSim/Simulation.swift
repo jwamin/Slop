@@ -123,8 +123,10 @@ public struct Simulation: Simulating, Sendable {
       movePlayer(input)
       updateWeapon(input, &events)
       updateWaves(&events)
+    } else if isAirborne {
+      // A match decided in mid-air still lands, with no further say from the input.
+      movePlayer(InputFrame())
     } else {
-      // A match that ends in mid-air ends there.
       velocity = .zero
     }
     updateEnemies(&events)
@@ -477,7 +479,8 @@ public struct Simulation: Simulating, Sendable {
     events.append(.playerDamaged(amount: tunables.attackDamage, source: enemy.position))
     if health == 0 {
       phase = .lost
-      velocity = .zero
+      // Someone falling goes on falling.
+      if !isAirborne { velocity = .zero }
       events.append(.playerDied(position: position))
       events.append(.matchLost)
     }
