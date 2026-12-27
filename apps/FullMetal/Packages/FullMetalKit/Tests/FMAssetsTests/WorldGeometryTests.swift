@@ -69,6 +69,7 @@ struct WorldGeometryTests {
   @Test func generationIsDeterministic() {
     let other = WorldGenerator.makeWorld()
     #expect(other.level == world.level)
+    #expect(other.level.slabs == world.level.slabs)
     #expect(other.scene.meshes.count == world.scene.meshes.count)
     for (a, b) in zip(other.scene.meshes, world.scene.meshes) {
       #expect(a.indices == b.indices)
@@ -106,6 +107,10 @@ struct WorldGeometryTests {
     #expect(weapon.map(\.x).reduce(0, +) / Float(weapon.count) > 0.1)
     let impact = try positions(.impact)
     #expect(impact.allSatisfy { simd_length($0) < 0.35 && $0.y >= -0.001 })
+    // A fragment is small and turns about its own middle.
+    let debris = try positions(.debris)
+    #expect(debris.allSatisfy { simd_length($0) < 0.15 })
+    #expect(simd_length(debris.reduce(.zero, +) / Float(debris.count)) < 0.05)
   }
 
   /// Chunking the merged geometry must neither lose nor invent triangles.

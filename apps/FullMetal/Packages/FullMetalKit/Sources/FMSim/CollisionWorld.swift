@@ -11,38 +11,96 @@ struct CollisionWorld: Sendable {
 
   let level: LevelData
   let grid: ColliderGrid
+  let slabs: SlabSet
 
   init(level: LevelData) {
     self.level = level
     grid = ColliderGrid(
       colliders: level.colliders, origin: level.terrain.origin,
       size: level.terrain.maximum - level.terrain.origin)
+    slabs = SlabSet(
+      slabs: level.slabs, origin: level.terrain.origin,
+      size: level.terrain.maximum - level.terrain.origin)
   }
 
   private var terrain: Heightfield { level.terrain }
 
+  // MARK: - Ground
+
+  /// The ground at `point` for an actor with its feet at `feet`. See `Conventions`.
+  func ground(_ point: SIMD2<Float>, feet: Float) -> Float {
+    slabs.ground(point, feet: feet, above: terrain.height(x: point.x, z: point.y))
+  }
+
   // MARK: - Movement
 
-  /// Moves an actor standing at `position` by the horizontal `delta`, sliding along walls,
-  /// steep ground, deep water and the level's edges. Returns the new feet position.
+  /// An actor's cylinder, and whether it falls off edges or stops at them.
+  struct Body {
+    var radius: Float
+    var height: Float
+    var falls: Bool
+
+    static let player = Body(
+      radius: ActorMetrics.playerRadius, height: ActorMetrics.playerHeight, falls: true)
+    static let enemy = Body(
+      radius: ActorMetrics.enemyRadius, height: ActorMetrics.enemyHeight, falls: false)
+  }
+
+  /// Moves an actor with its feet at `position` by the horizontal `delta`, sliding along walls,
+  /// steep ground, deep water and the level's edges, after pushing it out of anything it
+  /// overlaps. Returns the new feet position.
+  ///
+  /// A grounded actor follows the ground. One that falls becomes `airborne` over an edge and
+  /// keeps its height; its fall is the caller's.
   func move(
-    from position: SIMD3<Float>, by delta: SIMD2<Float>, radius: Float, height: Float
+    from position: SIMD3<Float>, by delta: SIMD2<Float>, body: Body, airborne: inout Bool
   ) -> SIMD3<Float> {
+    var current = freed(position, body, &airborne)
     let length = simd_length(delta)
-    guard length > 0 else { return position }
-    let longestStep = min(radius * 0.5, terrain.cellSize * 0.5)
+    guard length > 0 else { return current }
+    let longestStep = min(body.radius * 0.5, terrain.cellSize * 0.5)
     let steps = max(Int((length / longestStep).rounded(.up)), 1)
     let step = delta / Float(steps)
-    var current = SIMD2(position.x, position.z)
     for _ in 0..<steps {
-      current = advance(current, by: step, radius: radius, height: height)
+      current = advance(current, by: step, body, &airborne)
     }
-    return SIMD3(current.x, terrain.height(x: current.x, z: current.y), current.y)
+    return current
+  }
+
+  /// Moves a grounded actor that stops at edges.
+  func walk(from position: SIMD3<Float>, by delta: SIMD2<Float>, body: Body) -> SIMD3<Float> {
+    var airborne = false
+    return move(from: position, by: delta, body: body, airborne: &airborne)
+  }
+
+  /// Where a move to `point` leaves the feet, or `nil` if an edge forbids it.
+  private func footing(
+    _ point: SIMD2<Float>, from position: SIMD3<Float>, _ body: Body, _ airborne: Bool
+  ) -> (position: SIMD3<Float>, airborne: Bool)? {
+    let ground = ground(point, feet: position.y)
+    if !airborne, ground >= position.y - ActorMetrics.stepHeight {
+      return (SIMD3(point.x, ground, point.y), false)
+    }
+    guard airborne || body.falls else { return nil }
+    return (SIMD3(point.x, position.y, point.y), true)
+  }
+
+  /// The actor out of whatever it overlaps, if it can be.
+  private func freed(
+    _ position: SIMD3<Float>, _ body: Body, _ airborne: inout Bool
+  ) -> SIMD3<Float> {
+    let start = SIMD2(position.x, position.z)
+    guard let target = resolve(start, feet: position.y, body, airborne), target != start,
+      let result = footing(target, from: position, body, airborne)
+    else { return position }
+    airborne = result.airborne
+    return result.position
   }
 
   private func advance(
-    _ start: SIMD2<Float>, by step: SIMD2<Float>, radius: Float, height: Float
-  ) -> SIMD2<Float> {
+    _ position: SIMD3<Float>, by step: SIMD2<Float>, _ body: Body, _ airborne: inout Bool
+  ) -> SIMD3<Float> {
+    let start = SIMD2(position.x, position.z)
     // The whole step first, then the part along the ground's contour, then single axes.
     var candidates = [step]
     let normal = terrain.normal(x: start.x + step.x, z: start.y + step.y)
@@ -54,25 +112,41 @@ struct CollisionWorld: Sendable {
     candidates.append(SIMD2(step.x, 0))
     candidates.append(SIMD2(0, step.y))
 
+    let overlap = overlap(at: start, feet: position.y, body)
     for candidate in candidates where candidate != .zero {
-      let target = resolve(clampToBounds(start + candidate, radius: radius), radius, height)
-      guard let target, isPassable(from: start, to: target) else { continue }
-      return target
+      let wanted = clampToBounds(start + candidate, radius: body.radius)
+      var target = resolve(wanted, feet: position.y, body, airborne)
+      if overlap == 0 {
+        // Pushed back by a wall, a move ends no farther off than it asked to go. Farther means
+        // it went under or into something whose nearest way out lies elsewhere: refuse rather
+        // than jump there.
+        if let found = target, simd_distance(found, start) > simd_length(step) * 1.05 + 0.001 {
+          target = nil
+        }
+      } else if target == nil, self.overlap(at: wanted, feet: position.y, body) < overlap - 1e-5 {
+        // Never held by an overlap that the move lessens.
+        target = wanted
+      }
+      guard let target, let result = footing(target, from: position, body, airborne) else {
+        continue
+      }
+      if !result.airborne, !isPassable(from: position.y, to: result.position) { continue }
+      airborne = result.airborne
+      return result.position
     }
-    return start
+    return position
   }
 
   private func clampToBounds(_ point: SIMD2<Float>, radius: Float) -> SIMD2<Float> {
     simd_clamp(point, terrain.origin + radius, terrain.maximum - radius)
   }
 
-  /// Whether the ground allows going from `start` to `end`: not uphill onto a steep slope and
-  /// not further into water that is too deep.
-  private func isPassable(from start: SIMD2<Float>, to end: SIMD2<Float>) -> Bool {
-    let from = terrain.height(x: start.x, z: start.y)
-    let to = terrain.height(x: end.x, z: end.y)
-    if to > from, isSteep(end) { return false }
-    if to < from, isTooDeep(height: to) { return false }
+  /// Whether the terrain allows walking from height `from` to the feet position `end`: not
+  /// uphill onto a steep slope and not further into water that is too deep. Slabs are exempt.
+  private func isPassable(from: Float, to end: SIMD3<Float>) -> Bool {
+    guard end.y == terrain.height(x: end.x, z: end.z) else { return true }
+    if end.y > from, isSteep(SIMD2(end.x, end.z)) { return false }
+    if end.y < from, isTooDeep(height: end.y) { return false }
     return true
   }
 
@@ -84,22 +158,63 @@ struct CollisionWorld: Sendable {
     level.waterLevel - height > level.maximumWadeDepth
   }
 
-  /// Pushes a circle out of all colliders it overlaps. Returns `nil` if it cannot be freed.
-  private func resolve(_ point: SIMD2<Float>, _ radius: Float, _ height: Float) -> SIMD2<Float>? {
+  /// The height obstacles are tested at for a move to `point`.
+  private func testFeet(_ point: SIMD2<Float>, feet: Float, _ airborne: Bool) -> Float {
+    if airborne { return feet }
+    let ground = ground(point, feet: feet)
+    return ground < feet - ActorMetrics.stepHeight ? feet : ground
+  }
+
+  /// The sum of the pushes that the obstacles at `point` ask for.
+  private func overlap(at point: SIMD2<Float>, feet: Float, _ body: Body) -> Float {
+    var total: Float = 0
+    for index in grid.indices(near: point, margin: body.radius) {
+      let collider = level.colliders[Int(index)]
+      guard Self.blocks(collider, feet: feet, height: body.height),
+        let push = Self.separation(of: point, radius: body.radius, from: collider)
+      else { continue }
+      total += simd_length(push)
+    }
+    for index in slabs.grid.indices(near: point, margin: body.radius) {
+      let prism = slabs.prisms[Int(index)]
+      guard prism.obstructs(point, radius: body.radius, feet: feet, height: body.height) else {
+        continue
+      }
+      total += simd_length(prism.separation(of: point, radius: body.radius))
+    }
+    return total
+  }
+
+  /// Pushes a circle out of all colliders and slabs it overlaps. Returns `nil` if it cannot be
+  /// freed.
+  private func resolve(
+    _ point: SIMD2<Float>, feet: Float, _ body: Body, _ airborne: Bool
+  ) -> SIMD2<Float>? {
     var result = point
     for _ in 0..<4 {
       var moved = false
+      var height = testFeet(result, feet: feet, airborne)
       // A margin beyond the radius covers what a push can bring within reach.
-      for index in grid.indices(near: result, margin: radius + 1) {
+      for index in grid.indices(near: result, margin: body.radius + 1) {
         let collider = level.colliders[Int(index)]
-        let feet = terrain.height(x: result.x, z: result.y)
-        guard Self.blocks(collider, feet: feet, height: height),
-          let push = Self.separation(of: result, radius: radius, from: collider)
+        guard Self.blocks(collider, feet: height, height: body.height),
+          let push = Self.separation(of: result, radius: body.radius, from: collider)
         else { continue }
         result += push
+        height = testFeet(result, feet: feet, airborne)
         moved = true
       }
-      if !moved { return clampedInside(result, radius) }
+      if !slabs.prisms.isEmpty {
+        for index in slabs.grid.indices(near: result, margin: body.radius + 1) {
+          let prism = slabs.prisms[Int(index)]
+          guard prism.obstructs(result, radius: body.radius, feet: height, height: body.height)
+          else { continue }
+          result += prism.separation(of: result, radius: body.radius)
+          height = testFeet(result, feet: feet, airborne)
+          moved = true
+        }
+      }
+      if !moved { return clampedInside(result, body.radius) }
     }
     return nil
   }
@@ -163,7 +278,7 @@ struct CollisionWorld: Sendable {
 
   // MARK: - Rays
 
-  /// The nearest collider or terrain hit along a ray with a unit direction.
+  /// The nearest collider, slab or terrain hit along a ray with a unit direction.
   func raycast(origin: SIMD3<Float>, direction: SIMD3<Float>, range: Float) -> Hit? {
     var nearest = terrainHit(origin: origin, direction: direction, range: range)
     let start = SIMD2(origin.x, origin.z)
@@ -180,10 +295,21 @@ struct CollisionWorld: Sendable {
       return true
     }
     if let closest { nearest = closest.hit }
+    if !slabs.prisms.isEmpty {
+      let reached = start + SIMD2(direction.x, direction.z) * (nearest?.distance ?? range)
+      _ = slabs.grid.allSatisfy(along: start, reached, margin: 0.01) { index in
+        if let hit = slabs.prisms[index].hit(origin: origin, direction: direction),
+          hit.distance < (nearest?.distance ?? range)
+        {
+          nearest = hit
+        }
+        return true
+      }
+    }
     return nearest
   }
 
-  /// Whether no collider or terrain lies between two points.
+  /// Whether no collider, slab or terrain lies between two points.
   func isVisible(_ target: SIMD3<Float>, from origin: SIMD3<Float>) -> Bool {
     let offset = target - origin
     let distance = simd_length(offset)

@@ -54,6 +54,11 @@ enum Garden {
     return clearance(angle: angle, radius: radius) > reach
       && simd_distance(flat, SIMD2(pavilion.x, pavilion.z)) > Layout.pavilionRadius + 3.5 + reach
       && Layout.enemySpawns.allSatisfy { simd_distance($0, flat) > 2 + reach }
+      && UpperFloors.dropAngles.allSatisfy {
+        // Clear ground to land on under each way down from the balconies and roof.
+        let drop = Layout.ring($0, Layout.innerRadius - 2.5, 0)
+        return simd_distance(SIMD2(drop.x, drop.z), flat) > 2.5 + reach
+      }
   }
 
   /// Longer, lighter meadow in alternate plots, their edges under the walks.

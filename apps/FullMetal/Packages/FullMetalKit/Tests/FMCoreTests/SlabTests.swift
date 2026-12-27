@@ -74,6 +74,33 @@ struct SlabTests {
     #expect(wall.support(x: 0.5, z: 0.5, feet: 5) == nil)
   }
 
+  @Test func aSlabNarrowerThanAFloorIsSolidButNotGround() {
+    #expect(Slab.narrowestFloor == 0.3)
+    func strip(_ width: Float, yaw: Float, top: Float = 2) -> Slab {
+      let along = SIMD2(cos(yaw), sin(yaw)) * 4
+      let across = SIMD2(-sin(yaw), cos(yaw)) * width
+      let start = SIMD2<Float>(70, -90)
+      return Slab(
+        corners: [start, start + along, start + along + across, start + across], top: top,
+        thickness: 1, surface: .glass)
+    }
+    for yaw: Float in [0, 0.4, 1.1, 2.5] {
+      #expect(!strip(0.1, yaw: yaw).isWalkable)
+      #expect(!strip(0.29, yaw: yaw).isWalkable)
+      #expect(strip(0.3, yaw: yaw).isWalkable)
+    }
+
+    let rail = strip(0.1, yaw: 0)
+    #expect(rail.support(x: 72, z: -89.95, feet: 2) == nil)
+    #expect(rail.obstructs(x: 72, z: -89.95, radius: 0.35, feet: 0, height: 1.8))
+    let level = LevelData(
+      terrain: Heightfield(
+        origin: SIMD2(-100, -100), cellSize: 200, columns: 2, rows: 2, heights: [0, 0, 0, 0]),
+      waterLevel: -1, slabs: [rail], playerSpawn: SpawnPoint(position: .zero))
+    #expect(level.groundHeight(x: 72, z: -89.95, feet: 2) == 0)
+    #expect(level.groundHeight(x: 72, z: -89.95, feet: 9) == 0)
+  }
+
   @Test func obstructsSidesAndHeadsButNotSteps() {
     func blocks(_ slab: Slab, x: Float, feet: Float) -> Bool {
       slab.obstructs(x: x, z: 1, radius: 0.35, feet: feet, height: 1.8)

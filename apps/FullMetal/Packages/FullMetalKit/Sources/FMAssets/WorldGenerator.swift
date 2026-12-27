@@ -16,8 +16,8 @@ public enum WorldGenerator {
     var scene = SceneBuilder()
     let terrain = Terrain(seed: seed)
     terrain.addMeshes(to: &scene)
-    RingBuilding.build(&scene)
     let plants = Vegetation(scene: &scene, generator: &generator)
+    RingBuilding.build(&scene, plants: plants)
     Outdoors.build(
       &scene, terrain: terrain, plants: plants, generator: &generator, seed: seed)
     Garden.build(&scene, plants: plants, generator: &generator)
@@ -26,6 +26,7 @@ public enum WorldGenerator {
     var models: [ModelKind: [MeshInstance]] = [:]
     let parts: [(ModelKind, [Material: MeshBuilder])] = [
       (.enemy, Models.enemy()), (.weapon, Models.weapon()), (.impact, Models.impact()),
+      (.debris, Models.debris()),
     ]
     for (kind, builders) in parts {
       models[kind] = Material.allCases.compactMap { material in
@@ -50,8 +51,12 @@ public enum WorldGenerator {
     water.radial = 1
     let level = LevelData(
       terrain: terrain.heightfield, waterLevel: Layout.waterLevel, colliders: scene.colliders,
+      slabs: scene.slabs,
       playerSpawn: spawn(terrain, x: 0, z: -43, yaw: .pi),
-      enemySpawns: Layout.enemySpawns.map { spawn(terrain, x: $0.x, z: $0.y, yaw: 0) },
+      enemySpawns: Layout.enemySpawns.map { spawn(terrain, x: $0.x, z: $0.y, yaw: 0) }
+        + Layout.upperSpawns.map { level, p in
+          SpawnPoint(position: SIMD3(p.x, Layout.levelHeight(level), p.y))
+        },
       surfPoints: surfPoints)
     return WorldData(
       level: level,

@@ -225,7 +225,8 @@ enum Outdoors {
         planter(
           &scene, plants: plants, base: base, halfWidth: 1.5, yaw: Layout.tangentYaw(angle),
           seed: Int(radius))
-        plants.tree(&scene, at: base + SIMD3(0, 0.65, 0), yaw: offset * 20, scale: 0.8)
+        // Low enough to stay under the landings.
+        plants.tree(&scene, at: base + SIMD3(0, 0.65, 0), yaw: offset * 20, scale: 0.7)
       }
       let angle = turn - 0.11
       let yaw = Layout.tangentYaw(angle)

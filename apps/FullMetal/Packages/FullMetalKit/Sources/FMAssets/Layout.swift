@@ -30,6 +30,16 @@ enum Layout {
   static let upperStorey: Float = 3.8
   static var roofY: Float { floorY + groundStorey + 2 * upperStorey }
 
+  /// The walking surface of each floor: 0 the ground, 1 and 2 the upper storeys, 3 the roof.
+  static func levelHeight(_ level: Int) -> Float {
+    level == 0 ? floorY : floorY + groundStorey + Float(level - 1) * upperStorey + 0.2
+  }
+
+  /// The radii a wing's deck reaches from and to; the roof's reaches farther.
+  static func deckRadii(_ level: Int) -> ClosedRange<Float> {
+    level == 3 ? (innerRadius - 2.4)...(outerRadius + 3) : (innerRadius - 1.6)...(outerRadius + 2)
+  }
+
   static let pondRadius: Float = 10.5
   /// The round glass pavilion in the garden.
   static let pavilionAngle: Float = 0.875 * .pi
@@ -60,6 +70,15 @@ enum Layout {
 
   /// Yaw that turns a box's +x along the ring and its +z towards the ring's centre.
   static func tangentYaw(_ angle: Float) -> Float { -angle }
+
+  /// Where enemies appear on the upper floors and the roof: in the wings either side of each
+  /// atrium, by floor.
+  static let upperSpawns: [(level: Int, position: SIMD2<Float>)] = quarters.flatMap { turn in
+    [(1, -5, 71), (2, 5, 71), (3, -4, 70)].map { (level: Int, bays: Float, radius: Float) in
+      let p = ring(turn + bays * bayAngle, radius, 0)
+      return (level, SIMD2(p.x, p.z))
+    }
+  }
 
   /// Where enemies appear: round the whole ring, in the garden, the building and the beach,
   /// so that some are near wherever the player is. As `(x, z)`.

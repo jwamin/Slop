@@ -12,6 +12,7 @@ struct SceneBuilder {
   private var shared: [MeshData] = []
   private var placed: [MeshInstance] = []
   var colliders: [Collider] = []
+  var slabs: [Slab] = []
   var lights: [FMPointLight] = []
 
   /// The merged geometry of one material.
