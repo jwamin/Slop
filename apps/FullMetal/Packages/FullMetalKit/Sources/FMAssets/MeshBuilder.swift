@@ -156,6 +156,22 @@ struct MeshBuilder {
     }
   }
 
+  /// The solid of a `Slab`: a planar quad and the same one `thickness` below, with sides.
+  mutating func prism(top: [SIMD3<Float>], thickness: Float) {
+    let down = SIMD3<Float>(0, -thickness, 0)
+    let middle = top.reduce(SIMD3<Float>.zero, +) / 4
+    quad(top[0], top[1], top[2], top[3], outward: SIMD3(0, 1, 0))
+    quad(
+      top[0] + down, top[1] + down, top[2] + down, top[3] + down, outward: SIMD3(0, -1, 0))
+    for i in 0..<4 {
+      let a = top[i]
+      let b = top[(i + 1) % 4]
+      var outward = (a + b) / 2 - middle
+      outward.y = 0
+      quad(a, b, b + down, a + down, outward: outward)
+    }
+  }
+
   /// A smooth, optionally tapered tube from `start` to `end`, with flat end caps.
   mutating func tube(
     from start: SIMD3<Float>, to end: SIMD3<Float>, radius: Float, endRadius: Float? = nil,

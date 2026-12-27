@@ -5,7 +5,9 @@ import simd
 /// full-height glass atrium with a way through at each of the four quarters.
 enum RingBuilding {
   private static let floorY = Layout.floorY
-  private static let segmentAngle: Float = 1.625 * .pi / 180
+  static let segmentAngle: Float = 1.625 * .pi / 180
+  /// Height of the atrium vaults above the walls: the roof stairs come up beneath them.
+  private static let vaultRise: Float = 4.6
 
   /// Bays with a way through the glazing, and each opening's width, by the bay's offset from
   /// the middle of its quarter's atrium.
@@ -20,7 +22,7 @@ enum RingBuilding {
   /// Floor pieces round the whole ring.
   private static let floorSegments = Layout.bayCount * 4
 
-  static func build(_ scene: inout SceneBuilder) {
+  static func build(_ scene: inout SceneBuilder, plants: Vegetation) {
     floor(&scene)
     for bay in 0..<Layout.bayCount {
       let offset = Layout.bayOffset(bay)
@@ -34,18 +36,22 @@ enum RingBuilding {
       }
     }
     columns(&scene)
-    decks(&scene)
+    UpperFloors.build(&scene, plants: plants)
+    Circulation.build(&scene)
     halo(&scene)
   }
 
   // MARK: Pieces that follow the curve
 
-  /// Sweeps a rectangle of radius × height along the ring, smooth along the curve.
-  private static func arc(
+  /// Sweeps a rectangle of radius × height along the ring, smooth along the curve, in pieces
+  /// no longer than `segment`.
+  static func arc(
     _ builder: inout MeshBuilder, angles: ClosedRange<Float>, radii: ClosedRange<Float>,
-    y: ClosedRange<Float>
+    y: ClosedRange<Float>, segment: Float = segmentAngle
   ) {
-    let count = max(1, Int(((angles.upperBound - angles.lowerBound) / segmentAngle).rounded(.up)))
+    // The margin keeps a whole number of segments from rounding up to one more.
+    let count = max(
+      1, Int(((angles.upperBound - angles.lowerBound) / segment - 0.001).rounded(.up)))
     let step = (angles.upperBound - angles.lowerBound) / Float(count)
     for i in 0..<count {
       let a = angles.lowerBound + Float(i) * step
@@ -202,82 +208,70 @@ enum RingBuilding {
   }
 
   private static func upperBay(_ scene: inout SceneBuilder, bay: Int) {
+    let offset = Layout.bayOffset(bay)
     let start = Layout.bayStart(bay)
     let angles = start...(start + Layout.bayAngle)
     var y = floorY + Layout.groundStorey
     for _ in 0..<2 {
-      let glassY = y...(y + Layout.upperStorey)
-      for radius in [Layout.innerRadius + 0.6, Layout.outerRadius - 0.6] {
-        arc(&scene[.glass], angles: angles, radii: (radius - 0.05)...(radius + 0.05), y: glassY)
-        arcColliders(
-          &scene, angles: angles, radii: (radius - 0.05)...(radius + 0.05), y: glassY,
-          surface: .glass)
+      let fronts = [
+        (Layout.innerRadius + 0.6, UpperFloors.gardenDoors.contains(offset)),
+        (Layout.outerRadius - 0.6, UpperFloors.seaDoors.contains(offset)),
+      ]
+      for (radius, hasDoor) in fronts {
+        upperWall(&scene, angles: angles, radius: radius, y: y, hasDoor: hasDoor)
       }
       // Fins shade the sea front; their spacing and tilt give the wall its rhythm.
       for i in 0..<5 {
         let angle = start + (Float(i) + 0.5) / 5 * Layout.bayAngle
         let yaw = Layout.tangentYaw(angle)
         let tilt: Float = i % 2 == 0 ? 0.45 : 0.25
-        scene[.timber].box(
-          center: Layout.ring(angle, Layout.outerRadius - 0.2, y + Layout.upperStorey / 2),
-          half: SIMD3(0.06, Layout.upperStorey / 2 - 0.2, 0.42), bevel: 0.03,
-          rotation: .yaw(yaw + tilt))
-        scene[.frame].box(
-          center: Layout.ring(angle, Layout.innerRadius + 0.5, y + Layout.upperStorey / 2),
-          half: SIMD3(0.04, Layout.upperStorey / 2, 0.08), rotation: .yaw(yaw))
+        // The middle of a bay is where its door is.
+        if !(i == 2 && UpperFloors.seaDoors.contains(offset)) {
+          scene.block(
+            .timber, center: Layout.ring(angle, Layout.outerRadius - 0.2, y + 1.85),
+            half: SIMD3(0.06, Layout.upperStorey / 2 - 0.2, 0.42), yaw: yaw + tilt, bevel: 0.03,
+            surface: .stone)
+        }
+        if !(i == 2 && UpperFloors.gardenDoors.contains(offset)) {
+          scene[.frame].box(
+            center: Layout.ring(angle, Layout.innerRadius + 0.5, y + Layout.upperStorey / 2),
+            half: SIMD3(0.04, Layout.upperStorey / 2, 0.08), rotation: .yaw(yaw))
+        }
       }
       y += Layout.upperStorey
     }
-    // Roof plant: tilted solar leaves.
-    for i in 0..<3 {
-      let angle = start + (Float(i) + 0.5) / 3 * Layout.bayAngle
-      let yaw = Layout.tangentYaw(angle)
-      for radius: Float in [67, 71, 75] {
-        scene[.solar].box(
-          center: Layout.ring(angle, radius, Layout.roofY + 0.75), half: SIMD3(1.1, 0.04, 1.4),
-          rotation: .yaw(yaw) * .pitch(0.22))
-        scene[.frame].tube(
-          from: Layout.ring(angle, radius, Layout.roofY),
-          to: Layout.ring(angle, radius, Layout.roofY + 0.75), radius: 0.07, sides: 6)
-      }
-    }
   }
 
-  /// White decks with rounded noses and a glass balustrade, outside the atrium.
-  private static func decks(_ scene: inout SceneBuilder) {
-    let wings = Layout.quarters.map {
-      ($0 + Layout.atriumHalfAngle)...($0 + .pi / 2 - Layout.atriumHalfAngle)
+  /// A bay of curved glass wall on an upper floor, perhaps with a doorway onto the balcony.
+  private static func upperWall(
+    _ scene: inout SceneBuilder, angles: ClosedRange<Float>, radius: Float, y: Float,
+    hasDoor: Bool
+  ) {
+    let radii = (radius - 0.05)...(radius + 0.05)
+    func glass(_ angles: ClosedRange<Float>, _ heights: ClosedRange<Float>) {
+      arc(&scene[.glass], angles: angles, radii: radii, y: heights)
+      arcColliders(&scene, angles: angles, radii: radii, y: heights, surface: .glass)
     }
-    for wing in wings {
-      for level in 0..<3 {
-        let y = floorY + Layout.groundStorey + Float(level) * Layout.upperStorey
-        let roof = level == 2
-        let outer = Layout.outerRadius + (roof ? 3 : 2)
-        let inner = Layout.innerRadius - (roof ? 2.4 : 1.6)
-        let slab = (y - 0.3)...(y + 0.2)
-        arc(&scene[.shell], angles: wing, radii: inner...outer, y: slab)
-        arcColliders(&scene, angles: wing, radii: inner...outer, y: slab, surface: .stone)
-        for (nose, sign) in [(outer, Float(1)), (inner, Float(-1))] {
-          arc(
-            &scene[.shell], angles: wing,
-            radii: min(nose, nose + sign * 0.35)...max(nose, nose + sign * 0.35),
-            y: (y - 0.17)...(y + 0.07))
-          let strip = nose - sign * 0.4
-          arc(
-            &scene[.lamp], angles: wing, radii: (strip - 0.1)...(strip + 0.1),
-            y: (y - 0.33)...(y - 0.3))
-          if !roof {
-            let rail = nose - sign * 0.15
-            arc(
-              &scene[.glass], angles: wing, radii: (rail - 0.02)...(rail + 0.02),
-              y: (y + 0.2)...(y + 1.15))
-            arc(
-              &scene[.steel], angles: wing, radii: (rail - 0.05)...(rail + 0.05),
-              y: (y + 1.15)...(y + 1.23))
-          }
-        }
-      }
+    let full = y...(y + Layout.upperStorey)
+    guard hasDoor else {
+      glass(angles, full)
+      return
     }
+    let middle = (angles.lowerBound + angles.upperBound) / 2
+    let half = UpperFloors.doorWidth / 2 / radius
+    let head = y + 2.9
+    glass(angles.lowerBound...(middle - half), full)
+    glass((middle + half)...angles.upperBound, full)
+    glass((middle - half)...(middle + half), head...full.upperBound)
+    let yaw = Layout.tangentYaw(middle)
+    for sign: Float in [-1, 1] {
+      scene.block(
+        .steel, center: Layout.ring(middle + sign * (half + 0.06 / radius), radius, y + 1.55),
+        half: SIMD3(0.06, 1.35, 0.12), yaw: yaw, bevel: 0.02, surface: .metal)
+    }
+    scene[.lamp].box(
+      center: Layout.ring(middle, radius, head - 0.04),
+      half: SIMD3(UpperFloors.doorWidth / 2, 0.03, 0.1), rotation: .yaw(yaw))
   }
 
   /// A full-height glass hall: curtain walls, a vaulted glass roof on white ribs and a bridge.
@@ -305,33 +299,19 @@ enum RingBuilding {
         previous = next
       }
     }
-    // Bridge along the middle of the hall, high enough to walk under.
-    let bridgeY = floorY + Layout.groundStorey
-    let span = start...(start + Layout.bayAngle)
-    arc(&scene[.shell], angles: span, radii: 69.5...72.5, y: (bridgeY - 0.3)...bridgeY)
-    arcColliders(
-      &scene, angles: span, radii: 69.5...72.5, y: (bridgeY - 0.3)...bridgeY,
-      surface: .stone)
-    for radius: Float in [69.55, 72.45] {
-      arc(
-        &scene[.glass], angles: span, radii: (radius - 0.02)...(radius + 0.02),
-        y: bridgeY...(bridgeY + 1.05))
-      arc(
-        &scene[.steel], angles: span, radii: (radius - 0.05)...(radius + 0.05),
-        y: (bridgeY + 1.05)...(bridgeY + 1.12))
-    }
+    // High over the roof bridge, clear of every stair.
     scene[.lamp].torus(
-      center: Layout.ring(angle, 67, floorY + 9), radius: 1.5, thickness: 0.07,
+      center: Layout.ring(angle, 71, floorY + 15.7), radius: 1.5, thickness: 0.07,
       rotation: .yaw(yaw) * .pitch(0.25))
     if Layout.bayOffset(bay) == 0 {
       scene.light(
-        Layout.ring(angle, 67, floorY + 8.6), SIMD3(0.65, 0.82, 1), radius: 20, intensity: 24)
+        Layout.ring(angle, 73, floorY + 10.6), SIMD3(0.65, 0.82, 1), radius: 20, intensity: 24)
     }
   }
 
   private static func vaultPoint(_ angle: Float, _ t: Float) -> SIMD3<Float> {
     let radius = lerp(Layout.innerRadius, Layout.outerRadius, t)
-    return Layout.ring(angle, radius, Layout.roofY + 3.6 * sin(t * .pi))
+    return Layout.ring(angle, radius, Layout.roofY + vaultRise * sin(t * .pi))
   }
 
   private static func vault(_ scene: inout SceneBuilder, angles: ClosedRange<Float>) {
@@ -408,9 +388,20 @@ enum RingBuilding {
     for bay in 0..<Layout.bayCount where !Layout.isAtrium(bay) && !Layout.isAtrium(bay - 1) {
       let angle = Layout.bayStart(bay)
       for radius: Float in [67, 75] {
-        scene[.steel].tube(
-          from: Layout.ring(angle, radius, Layout.roofY),
-          to: Layout.ring(angle, 71, y), radius: 0.12, endRadius: 0.07)
+        let foot = Layout.ring(angle, radius, Layout.roofY)
+        let head = Layout.ring(angle, 71, y)
+        scene[.steel].tube(from: foot, to: head, radius: 0.12, endRadius: 0.07)
+        // Upright pieces round the lean, as high as anyone on the roof.
+        for i in 0..<3 {
+          let low = lerp(foot, head, Float(i) * 0.16)
+          let high = lerp(foot, head, Float(i + 1) * 0.16)
+          scene.colliders.append(
+            Collider(
+              shape: .cylinder(
+                base: SIMD3((low.x + high.x) / 2, low.y, (low.z + high.z) / 2), radius: 0.4,
+                height: high.y - low.y),
+              surface: .metal))
+        }
       }
     }
   }
