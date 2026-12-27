@@ -315,3 +315,34 @@ After the full ring (merged; no manual play yet), minor review findings:
 For T9 (needs hardware):
 - Check the scaler's colour, depth and motion texture usage requirements on iOS.
 - Whether a MacBook trackpad appears as a `GCMouse`; mouse Y direction; controllers under the Mac sandbox; iPad pointer lock.
+
+## 7. Round 2: playtest notes (awaiting approval)
+
+Asked for: weapon bob; game colours in CMYK where possible; a space-bending distortion when a robot's power cell explodes; access to the upper floors and roof.
+
+Findings
+- Two upper storeys and a roof exist as solid slabs (tops at y 7.4, 11.2, 15.0; ground 2.4). They have no stairs, interiors or balcony doors; rails have no colliders.
+- The sim is single-level: feet sit on the terrain, no falling or stepping, one navigation node per (x, z).
+- A destroyed robot stands for 1 s and vanishes. The last kill's blast would never show, because the sim stops on the end screen.
+- Screens, framebuffers and lighting are RGB. CMYK means ink-defined colours and limiting the final picture to the ink range, using the system Generic CMYK profile. Do not just round-trip RGB through CMYK: it dulls more than needed.
+
+Design
+- Stairs in all four atria (smooth slope in the sim, drawn treads). No new input.
+- A `Slab` type (convex prism, planar top) for decks, stairs and bridges; also closes the deck collider gaps.
+- Distortion in the tone-map pass, after MetalFX, depth-aware; up to 8 at once; flash and debris; no full-screen flash.
+- Weapon bob in `FrameHistory`, presentation only. Reduce Motion turns off bob and distortion.
+
+Tasks: T10 contracts, then T11 sim, T12 building and T13 bob and explosions in parallel (merge T11 before T12), then T14 integration and T15 CMYK in parallel, then a final check.
+
+| Task | UI | May touch |
+|---|---|---|
+| T10 contracts (Shared) | no | `FMCore/**`, `FMShaderTypes/**`, `Tests/FMCoreTests/**` |
+| T11 multi-level sim | no | `FMSim/**`, `Tests/FMSimTests/**`, `FullMetalTests/Game/IslandPathTests.swift` |
+| T12 stairs, floors, roof | yes | `FMAssets/**` except `Materials.swift`, `Tests/FMAssetsTests/**` |
+| T13 bob and explosions | yes | `FMRender/**`, `Tests/FMRenderTests/**`, `FullMetal/Shaders/**`, `FullMetalTests/Render/**` |
+| T14 integration | yes | `FullMetal/App/**`, `FullMetal/Game/**`, `FullMetalTests/Game/**`, `README.md`, `docs/PLAN.md` |
+| T15 CMYK (Shared) | yes | `FMCore/**`, `FMAssets` colours, `FMRender/**`, shaders, `DesignTokens.swift`, `UI/Components/**`, `DESIGN.md`, asset catalogue, `FullMetalTests/UI/**` |
+
+Load budget: `Simulation.init` at most 220 ms Release and 6.5 s Debug (now 135 ms and 4.3 s).
+
+Open questions (defaults in brackets): CMYK for palette only, final filter only, or both [both]; robots follow upstairs [yes]; drop off roof and balconies through rail gaps, no fall damage [yes].
