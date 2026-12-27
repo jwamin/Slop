@@ -84,7 +84,7 @@ enum Material: Int, CaseIterable {
     case .weaponGlow:
       Self.make(
         InkColor(c: 100, m: 20, y: 10, k: 10), rough: 0.2,
-        glow: InkColor(c: 60, m: 0, y: 10, k: 0).linear * 1.8)
+        glow: InkColor(c: 85, m: 10, y: 0, k: 0).linear * 1.4)
     case .glove: Self.make(InkColor(c: 100, m: 99, y: 93, k: 5), rough: 0.75)
     case .scorch: Self.make(InkColor(c: 93, m: 95, y: 100, k: 43), rough: 0.9)
     case .spark:
