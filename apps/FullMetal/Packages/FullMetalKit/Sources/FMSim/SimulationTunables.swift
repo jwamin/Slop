@@ -64,6 +64,8 @@ public struct SimulationTunables: Sendable, Equatable {
   public var dyingDuration: Float = Conventions.enemyDyingDuration
   /// Horizontal distance at which an enemy starts an attack.
   public var attackRange: Float = 1.5
+  /// Largest difference in height between an enemy's feet and the player's for an attack.
+  public var attackHeight: Float = 1
   /// Extra distance a started attack still reaches.
   public var attackReachMargin: Float = 0.3
   /// Time from the start of an attack to the strike. Back away to dodge.
@@ -77,8 +79,10 @@ public struct SimulationTunables: Sendable, Equatable {
   public var maximumLivingEnemies = 6
   /// Spawn points nearer to the player than this are avoided.
   public var minimumSpawnDistance: Float = 12
-  /// Spawn points farther than this are left alone while nearer ones will do, so that a
-  /// wave arrives soon on a large level.
+  /// Spawn points within this height of the player count as being on its floor.
+  public var spawnLevelHeight: Float = 1.9
+  /// Spawn points with a longer walk to the player than this are left alone while nearer
+  /// ones will do, so that a wave arrives soon on a large level.
   public var maximumSpawnDistance: Float = 45
 
   // MARK: Waves

@@ -4,6 +4,9 @@ import simd
 /// The deterministic game: movement, weapon, enemies and waves at 60 ticks per second.
 public struct Simulation: Simulating, Sendable {
   private static let fallbackSpawns = 3
+  /// Farther than this an enemy follows the path without first testing a straight line, which
+  /// is long to test and seldom clear.
+  private static let directChaseRange: Float = 20
 
   private struct Enemy: Sendable {
     var id: EntityID
@@ -34,6 +37,7 @@ public struct Simulation: Simulating, Sendable {
 
   private var position = SIMD3<Float>.zero
   private var velocity = SIMD3<Float>.zero
+  private var isAirborne = false
   private var yaw: Float = 0
   private var pitch: Float = 0
   private var health: Float = 0
@@ -83,11 +87,9 @@ public struct Simulation: Simulating, Sendable {
     let spawn = world.level.playerSpawn
     tick = 0
     nextID = 0
-    position = SIMD3(
-      spawn.position.x,
-      world.level.terrain.height(x: spawn.position.x, z: spawn.position.z),
-      spawn.position.z)
+    position = feet(of: spawn)
     velocity = .zero
+    isAirborne = false
     yaw = wrapAngle(spawn.yaw)
     pitch = 0
     health = tunables.playerHealth
@@ -122,6 +124,7 @@ public struct Simulation: Simulating, Sendable {
       updateWeapon(input, &events)
       updateWaves(&events)
     } else {
+      // A match that ends in mid-air ends there.
       velocity = .zero
     }
     updateEnemies(&events)
@@ -147,17 +150,32 @@ public struct Simulation: Simulating, Sendable {
     let direction = Look.right(yaw: yaw) * move.x + Look.forward(yaw: yaw, pitch: 0) * move.y
     let target = direction * speed
     let rate = move == .zero ? tunables.deceleration : tunables.acceleration
-    let change = target - velocity
+    let change = target - SIMD3(velocity.x, 0, velocity.z)
     let limit = rate * Float(Conventions.tickDuration)
-    velocity =
-      simd_length(change) <= limit ? target : velocity + simd_normalize(change) * limit
+    let flat = SIMD3(velocity.x, 0, velocity.z)
+    let next = simd_length(change) <= limit ? target : flat + simd_normalize(change) * limit
+    velocity = SIMD3(next.x, velocity.y, next.z)
 
     let dt = Float(Conventions.tickDuration)
-    let moved = world.move(
-      from: position, by: SIMD2(velocity.x, velocity.z) * dt,
-      radius: ActorMetrics.playerRadius, height: ActorMetrics.playerHeight)
+    let start = position
+    // Out of anything overlapped first, so that the push does not count as speed.
+    let free = world.move(from: start, by: .zero, body: .player, airborne: &isAirborne)
+    var moved = world.move(
+      from: free, by: SIMD2(velocity.x, velocity.z) * dt, body: .player, airborne: &isAirborne)
+    var fall = velocity.y
+    if isAirborne {
+      fall -= Conventions.gravity * dt
+      moved.y += fall * dt
+      // With the feet of the tick's start, so that nothing fallen through is missed.
+      let ground = world.ground(SIMD2(moved.x, moved.z), feet: start.y)
+      if moved.y <= ground {
+        moved.y = ground
+        isAirborne = false
+      }
+    }
     // Keep only the speed actually achieved, so that walls absorb the rest.
-    velocity = SIMD3((moved.x - position.x) / dt, 0, (moved.z - position.z) / dt)
+    velocity = SIMD3(
+      (moved.x - free.x) / dt, isAirborne ? fall : 0, (moved.z - free.z) / dt)
     position = moved
   }
 
@@ -313,57 +331,77 @@ public struct Simulation: Simulating, Sendable {
       simd_distance(SIMD2(spawn.position.x, spawn.position.z), SIMD2(position.x, position.z))
     }
     func isFree(_ spawn: SpawnPoint) -> Bool {
-      enemies.allSatisfy {
-        simd_distance(
-          SIMD2($0.position.x, $0.position.z), SIMD2(spawn.position.x, spawn.position.z))
-          >= ActorMetrics.enemyRadius * 2
+      let place = feet(of: spawn)
+      return enemies.allSatisfy {
+        abs($0.position.y - place.y) >= ActorMetrics.enemyHeight
+          || simd_distance(SIMD2($0.position.x, $0.position.z), SIMD2(place.x, place.z))
+            >= ActorMetrics.enemyRadius * 2
       }
     }
-    var choices = spawns.filter {
-      playerDistance($0) >= tunables.minimumSpawnDistance && isFree($0)
+    // How far each has to walk, which on several floors says far more than how far it is.
+    let goal = goalPosition
+    if navigation.isStale(for: goal) { setNavigationGoal(goal) }
+    let walks = spawns.map { navigation.walkingDistance(from: feet(of: $0)) ?? .infinity }
+    func isOnPlayersFloor(_ spawn: SpawnPoint) -> Bool {
+      abs(feet(of: spawn).y - goal.y) <= tunables.spawnLevelHeight
     }
-    let near = choices.filter { playerDistance($0) <= tunables.maximumSpawnDistance }
-    if !near.isEmpty {
+    /// Sorts by the walk; where no path says, by floor and then by distance.
+    func rank(_ index: Int) -> (Float, Int, Float, Int) {
+      let spawn = spawns[index]
+      return (walks[index], isOnPlayersFloor(spawn) ? 0 : 1, playerDistance(spawn), index)
+    }
+    let free = spawns.indices.filter { isFree(spawns[$0]) }
+    var choices = free.filter { playerDistance(spawns[$0]) >= tunables.minimumSpawnDistance }
+    let near = choices.filter { walks[$0] <= tunables.maximumSpawnDistance }
+    let level = near.filter { isOnPlayersFloor(spawns[$0]) }
+    if !level.isEmpty {
+      choices = level
+    } else if !near.isEmpty {
       choices = near
     } else if choices.count > Self.fallbackSpawns {
       // None close by: take from the few nearest.
-      choices = Array(
-        choices.enumerated()
-          .sorted {
-            (playerDistance($0.element), $0.offset) < (playerDistance($1.element), $1.offset)
-          }
-          .prefix(Self.fallbackSpawns).map(\.element))
+      choices = Array(choices.sorted { rank($0) < rank($1) }.prefix(Self.fallbackSpawns))
     }
     if choices.isEmpty {
       // Take the farthest free point; if all are taken, try again next tick.
       guard
-        let farthest = spawns.filter(isFree).max(by: { playerDistance($0) < playerDistance($1) })
+        let farthest = free.max(by: {
+          playerDistance(spawns[$0]) < playerDistance(spawns[$1])
+        })
       else { return }
       choices = [farthest]
     }
-    let spawn = choices[random.int(below: choices.count)]
-    let feet = SIMD3(
-      spawn.position.x,
-      world.level.terrain.height(x: spawn.position.x, z: spawn.position.z),
-      spawn.position.z)
+    let spawn = spawns[choices[random.int(below: choices.count)]]
+    let place = feet(of: spawn)
     let wave = tunables.waves[waveIndex]
     let enemy = Enemy(
-      id: makeID(), position: feet, yaw: Look.yaw(facing: position - feet),
+      id: makeID(), position: place, yaw: Look.yaw(facing: position - place),
       health: tunables.enemyHealth,
       // A little variety keeps a group from moving as one.
       speed: wave.enemySpeed * random.float(in: 0.9...1.1))
     enemies.append(enemy)
     unspawned -= 1
     spawnDelayTicks = Self.ticks(wave.spawnInterval)
-    events.append(.enemySpawned(id: enemy.id, position: feet))
+    events.append(.enemySpawned(id: enemy.id, position: place))
+  }
+
+  private func feet(of spawn: SpawnPoint) -> SIMD3<Float> {
+    let point = SIMD2(spawn.position.x, spawn.position.z)
+    return SIMD3(point.x, world.ground(point, feet: spawn.position.y), point.y)
+  }
+
+  /// The ground under the player, which is where enemies head for.
+  private var goalPosition: SIMD3<Float> {
+    let point = SIMD2(position.x, position.z)
+    return SIMD3(point.x, world.ground(point, feet: position.y), point.y)
   }
 
   // MARK: - Enemies
 
   private mutating func updateEnemies(_ events: inout [GameEvent]) {
-    let goal = SIMD2(position.x, position.z)
+    let goal = goalPosition
     if phase == .playing, !enemies.isEmpty, tick >= navigationTick, navigation.isStale(for: goal) {
-      navigation.setGoal(goal, attackRange: tunables.attackRange, world: world)
+      setNavigationGoal(goal)
       navigationTick = tick + 10
     }
 
@@ -379,10 +417,12 @@ public struct Simulation: Simulating, Sendable {
       case .spawning:
         if elapsed >= Self.ticks(tunables.spawnDuration) { begin(.chasing, index) }
       case .chasing:
-        if distance <= tunables.attackRange, canReach(enemies[index]) {
+        if distance <= tunables.attackRange, abs(offset.y) <= tunables.attackHeight,
+          canReach(enemies[index])
+        {
           begin(.attacking, index)
         } else {
-          chase(index)
+          chase(index, goal: goal)
         }
       case .attacking:
         enemies[index].yaw = Look.yaw(facing: offset)
@@ -405,6 +445,11 @@ public struct Simulation: Simulating, Sendable {
     enemies.removeAll(where: isSpent)
   }
 
+  private mutating func setNavigationGoal(_ goal: SIMD3<Float>) {
+    navigation.setGoal(
+      goal, attackRange: tunables.attackRange, attackHeight: tunables.attackHeight, world: world)
+  }
+
   private mutating func begin(_ activity: EnemyActivity, _ index: Int) {
     enemies[index].activity = activity
     enemies[index].activityTicks = 0
@@ -420,7 +465,7 @@ public struct Simulation: Simulating, Sendable {
     let enemy = enemies[index]
     events.append(.enemyAttacked(id: enemy.id, position: enemy.position))
     guard phase == .playing, distance <= tunables.attackRange + tunables.attackReachMargin,
-      canReach(enemy)
+      abs(position.y - enemy.position.y) <= tunables.attackHeight, canReach(enemy)
     else { return }
     health = max(health - tunables.attackDamage, 0)
     damagedTick = tick
@@ -434,14 +479,14 @@ public struct Simulation: Simulating, Sendable {
     }
   }
 
-  private mutating func chase(_ index: Int) {
+  private mutating func chase(_ index: Int, goal: SIMD3<Float>) {
     let enemy = enemies[index]
     let from = SIMD2(enemy.position.x, enemy.position.z)
-    let goal = SIMD2(position.x, position.z)
-    let terrain = world.level.terrain
+    let flatGoal = SIMD2(goal.x, goal.z)
     let target =
-      navigation.hasClearLine(from: from, to: goal, terrain: terrain)
-      ? goal : navigation.waypoint(from: from, terrain: terrain) ?? goal
+      simd_distance(from, flatGoal) < Self.directChaseRange
+        && navigation.hasClearLine(from: enemy.position, to: goal, world: world)
+      ? flatGoal : navigation.waypoint(from: enemy.position, world: world) ?? flatGoal
     let offset = target - from
     let distance = simd_length(offset)
     guard distance > 1e-4 else { return }
@@ -451,9 +496,8 @@ public struct Simulation: Simulating, Sendable {
       speed *= tunables.staggerSpeedFactor
     }
     let step = min(speed * Float(Conventions.tickDuration), distance)
-    enemies[index].position = world.move(
-      from: enemy.position, by: direction * step,
-      radius: ActorMetrics.enemyRadius, height: ActorMetrics.enemyHeight)
+    enemies[index].position = world.walk(
+      from: enemy.position, by: direction * step, body: .enemy)
     let desired = Look.yaw(facing: SIMD3(direction.x, 0, direction.y))
     enemies[index].yaw = lerpAngle(enemy.yaw, desired, 0.2)
   }
@@ -465,17 +509,22 @@ public struct Simulation: Simulating, Sendable {
       var push = SIMD2<Float>.zero
       let here = SIMD2(enemies[index].position.x, enemies[index].position.z)
       for other in enemies.indices where other != index && enemies[other].activity != .dying {
+        guard overlapsInHeight(enemies[index].position, enemies[other].position) else { continue }
         let offset = here - SIMD2(enemies[other].position.x, enemies[other].position.z)
         push += overlapPush(offset, reach: ActorMetrics.enemyRadius * 2) * 0.5
       }
-      push += overlapPush(
-        here - SIMD2(position.x, position.z),
-        reach: ActorMetrics.enemyRadius + ActorMetrics.playerRadius)
+      if overlapsInHeight(enemies[index].position, position) {
+        push += overlapPush(
+          here - SIMD2(position.x, position.z),
+          reach: ActorMetrics.enemyRadius + ActorMetrics.playerRadius)
+      }
       guard push != .zero else { continue }
-      enemies[index].position = world.move(
-        from: enemies[index].position, by: push,
-        radius: ActorMetrics.enemyRadius, height: ActorMetrics.enemyHeight)
+      enemies[index].position = world.walk(from: enemies[index].position, by: push, body: .enemy)
     }
+  }
+
+  private func overlapsInHeight(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Bool {
+    abs(a.y - b.y) < ActorMetrics.enemyHeight
   }
 
   private func overlapPush(_ offset: SIMD2<Float>, reach: Float) -> SIMD2<Float> {
@@ -509,7 +558,7 @@ public struct Simulation: Simulating, Sendable {
       player: PlayerState(
         position: position, velocity: velocity, yaw: yaw, pitch: pitch, health: health,
         maximumHealth: tunables.playerHealth, secondsSinceDamaged: age(since: damagedTick),
-        damageSource: damageSource),
+        damageSource: damageSource, isAirborne: isAirborne),
       weapon: WeaponState(
         ammo: ammo, magazineSize: tunables.magazineSize,
         reloadProgress: reloadTicks.map { 1 - Float($0) / reloadTotal },

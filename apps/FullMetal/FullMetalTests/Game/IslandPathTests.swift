@@ -18,10 +18,14 @@
         SIMD2(30, 90), SIMD2(69.6, 60), SIMD2(-20, 126.5), SIMD2(0, 160),
       ]
       for place in places {
-        navigation.setGoal(place, attackRange: 1.5, world: world)
+        let goal = SIMD3(place.x, world.ground(place, feet: level.playerSpawn.position.y), place.y)
+        navigation.setGoal(goal, attackRange: 1.5, world: world)
         for spawn in level.enemySpawns {
-          let from = SIMD2(spawn.position.x, spawn.position.z)
-          #expect(navigation.pathSteps(from: from) != nil, "no path from \(from) to \(place)")
+          let from = spawn.position
+          let feet = world.ground(SIMD2(from.x, from.z), feet: from.y)
+          #expect(
+            navigation.pathSteps(from: SIMD3(from.x, feet, from.z)) != nil,
+            "no path from \(from) to \(place)")
         }
       }
     }
