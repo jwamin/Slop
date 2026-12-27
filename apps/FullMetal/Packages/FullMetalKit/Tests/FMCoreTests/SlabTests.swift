@@ -109,4 +109,75 @@ struct SlabTests {
     // Terrain is ground however far above the feet it is.
     #expect(level.groundHeight(x: 9, z: 1, feet: -5) == 0)
   }
+
+  // A 30 degree flight from the ground at x = 0 up to a deck 3.8 m above it.
+  private static let top: Float = 3.8
+  private static let run = top / tan(30 * .pi / 180)
+
+  private static func strip(
+    _ from: Float, _ to: Float, _ low: Float, _ high: Float
+  ) -> Slab {
+    Slab(
+      top: [SIMD3(from, low, 0), SIMD3(to, high, 0), SIMD3(to, high, 2), SIMD3(from, low, 2)],
+      thickness: 0.5, surface: .stone)
+  }
+
+  private static func stairwell(extra: [Slab] = []) -> LevelData {
+    LevelData(
+      terrain: Heightfield(
+        origin: SIMD2(-10, -10), cellSize: 30, columns: 2, rows: 2, heights: [0, 0, 0, 0]),
+      waterLevel: -1,
+      slabs: [strip(0, run, 0, top), strip(run, run + 4, top, top)] + extra,
+      playerSpawn: SpawnPoint(position: .zero))
+  }
+
+  /// Walks an enemy along the middle of the flight as `Conventions` says, and returns the
+  /// feet height it ends at, or `nil` if it was stopped or would have fallen.
+  private func walk(_ level: LevelData, from: Float, to: Float, feet: Float) -> Float? {
+    var feet = feet
+    let steps = Int((abs(to - from) / 0.05).rounded(.up))
+    for i in 1...steps {
+      let x = lerp(from, to, Float(i) / Float(steps))
+      let ground = level.groundHeight(x: x, z: 1, feet: feet)
+      if ground < feet - ActorMetrics.stepHeight { return nil }
+      let isBlocked = level.slabs.contains {
+        $0.obstructs(
+          x: x, z: 1, radius: ActorMetrics.enemyRadius, feet: ground,
+          height: ActorMetrics.enemyHeight)
+      }
+      if isBlocked { return nil }
+      feet = ground
+    }
+    return feet
+  }
+
+  @Test func aThirtyDegreeFlightIsWalkedBothWays() {
+    let level = Self.stairwell()
+    let end = Self.run + 2
+    #expect(walk(level, from: -2, to: end, feet: 0) == Self.top)
+    #expect(walk(level, from: end, to: -2, feet: Self.top) == 0)
+  }
+
+  @Test func aDeckOpeningNeedsHeadroomAtItsEdge() {
+    // The deck beyond the opening reaches over the foot of the flight as far as `edge`. Its
+    // underside is at 3.3, so 2.2 m of headroom ends where the flight is 1.1 high.
+    let edge = 1.1 / tan(30 * Float.pi / 180)
+    let deck = Self.strip(-4, edge, Self.top, Self.top)
+    let level = Self.stairwell(extra: [deck])
+    let end = Self.run + 2
+    #expect(walk(level, from: -2, to: end, feet: 0) == Self.top)
+    #expect(walk(level, from: end, to: -2, feet: Self.top) == 0)
+
+    // Too small an opening stops heads on the way up and on the way down.
+    let low = Self.stairwell(extra: [Self.strip(-4, 3.5, Self.top, Self.top)])
+    #expect(walk(low, from: -2, to: end, feet: 0) == nil)
+    #expect(walk(low, from: end, to: -2, feet: Self.top) == nil)
+
+    func blocks(x: Float, feet: Float) -> Bool {
+      deck.obstructs(x: x, z: 1, radius: 0.5, feet: feet, height: 1.8)
+    }
+    #expect(blocks(x: edge + 0.49, feet: 1.55))
+    #expect(!blocks(x: edge + 0.51, feet: 1.55))
+    #expect(!blocks(x: edge + 0.49, feet: 1.45))
+  }
 }

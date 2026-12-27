@@ -21,6 +21,9 @@ public struct Slab: Sendable, Equatable {
   /// Vertical distance from the top to the underside.
   public let thickness: Float
   public var surface: Surface
+  /// Whether the top is no steeper than `ActorMetrics.maximumWalkableSlope`. Only such a
+  /// slab is ground.
+  public let isWalkable: Bool
 
   /// Rise of the top per metre along x and z.
   private let gradient: SIMD2<Float>
@@ -69,6 +72,8 @@ public struct Slab: Sendable, Equatable {
     self.surface = surface
     self.gradient = gradient
     originHeight = points[0].y
+    let normalY = 1 / (1 + simd_length_squared(gradient)).squareRoot()
+    isWalkable = normalY >= cos(ActorMetrics.maximumWalkableSlope)
   }
 
   /// Creates a slab with a level top at height `top`, from its corners in plan as `(x, z)`.
@@ -92,12 +97,6 @@ public struct Slab: Sendable, Equatable {
   /// Unit upward normal of the top face.
   public var normal: SIMD3<Float> {
     simd_normalize(SIMD3(-gradient.x, 1, -gradient.y))
-  }
-
-  /// Whether the top is no steeper than `ActorMetrics.maximumWalkableSlope`. Only such a
-  /// slab is ground.
-  public var isWalkable: Bool {
-    normal.y >= cos(ActorMetrics.maximumWalkableSlope)
   }
 
   /// Whether `(x, z)` lies over the slab, edges included (see `edgeTolerance`).

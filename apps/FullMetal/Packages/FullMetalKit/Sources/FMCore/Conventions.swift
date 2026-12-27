@@ -38,6 +38,9 @@
 /// - A move is judged at its destination. With `ground` the ground there for the current
 ///   feet, colliders and slabs are tested with the feet at `ground`, or at the current
 ///   height when the move leaves the actor in the air.
+/// - An actor that overlaps a collider or an obstructing slab (after a fall, say) is pushed
+///   out horizontally by the shortest way, and a move that lessens an overlap is never
+///   refused for that overlap, so nothing can trap it.
 /// - All colliders and all slabs stop shots and sight, from every side.
 /// - On terrain, actors cannot move uphill onto ground steeper than
 ///   `ActorMetrics.maximumWalkableSlope`, nor further into water where
@@ -73,11 +76,16 @@
 ///   no difference in height. Drawn treads follow the slope and have no collision.
 /// - Rails and balustrades are colliders (or thin slabs where they slope). A gap in one is
 ///   how the player drops off a balcony or roof.
+/// - No collider stands where the player can fall onto it: colliders are not ground, so a
+///   top that can be landed on is a slab.
 ///
 /// Destroyed enemies:
 /// - A destroyed enemy stays in the snapshot as `.dying`, then leaves it. Its power cell
 ///   explodes as it leaves (within the same `epoch`); presentation shows the overload
 ///   before and the blast from that moment, where the enemy last was.
+///   `GameEvent.enemyExploded` marks the same tick.
+/// - The app keeps stepping after the match ends until no enemy is `.dying`, so that the
+///   last one explodes too.
 public enum Conventions {
   /// Largest absolute camera pitch.
   public static let maximumPitch: Float = 89 * .pi / 180

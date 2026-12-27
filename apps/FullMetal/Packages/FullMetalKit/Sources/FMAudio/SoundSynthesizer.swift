@@ -42,6 +42,13 @@ enum SoundSynthesizer {
       tremolo(&buzz, frequency: 40)
       return finish(buzz, peak: 0.65)
     case .enemyDestroyed:
+      // The drive winds down while the power cell whines up towards the blast.
+      var down = sweep(0.8, from: 420, to: 60)
+      decay(&down, rate: 4)
+      var overload = sweep(0.8, from: 500, to: 2_400)
+      tremolo(&overload, frequency: 32)
+      return finish(mix(down, overload), peak: 0.55)
+    case .enemyExploded:
       var blast = noise(0.9, using: &random)
       lowPass(&blast, cutoff: 1_400)
       decay(&blast, rate: 5)

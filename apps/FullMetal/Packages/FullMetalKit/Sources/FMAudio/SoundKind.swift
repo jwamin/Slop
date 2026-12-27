@@ -11,6 +11,7 @@ enum SoundKind: Hashable, CaseIterable {
   case enemyHit
   case enemyAttack
   case enemyDestroyed
+  case enemyExploded
   case playerDamaged
   case playerDied
   case waveStarted
@@ -22,8 +23,8 @@ enum SoundKind: Hashable, CaseIterable {
   static var allCases: [SoundKind] {
     [
       .shot, .dryFire, .reloadStart, .reloadFinish, .enemySpawn, .enemyHit, .enemyAttack,
-      .enemyDestroyed, .playerDamaged, .playerDied, .waveStarted, .waveCleared, .matchWon,
-      .matchLost, .surf,
+      .enemyDestroyed, .enemyExploded, .playerDamaged, .playerDied, .waveStarted, .waveCleared,
+      .matchWon, .matchLost, .surf,
     ] + Surface.allCases.map { .impact($0) }
   }
 
@@ -32,7 +33,7 @@ enum SoundKind: Hashable, CaseIterable {
     switch self {
     case .matchWon, .matchLost, .playerDied: 4
     case .shot, .playerDamaged, .waveStarted, .waveCleared: 3
-    case .enemyAttack, .enemyDestroyed, .enemySpawn: 2
+    case .enemyAttack, .enemyDestroyed, .enemyExploded, .enemySpawn: 2
     case .enemyHit, .dryFire, .reloadStart, .reloadFinish: 1
     case .impact, .surf: 0
     }
@@ -58,6 +59,7 @@ struct SoundCue: Equatable {
     case .enemyHit(_, let position): self.init(kind: .enemyHit, position: position)
     case .enemyAttacked(_, let position): self.init(kind: .enemyAttack, position: position)
     case .enemyDestroyed(_, let position): self.init(kind: .enemyDestroyed, position: position)
+    case .enemyExploded(_, let position): self.init(kind: .enemyExploded, position: position)
     case .playerDamaged(_, let source): self.init(kind: .playerDamaged, position: source)
     case .playerDied: self.init(kind: .playerDied)
     case .waveStarted: self.init(kind: .waveStarted)
