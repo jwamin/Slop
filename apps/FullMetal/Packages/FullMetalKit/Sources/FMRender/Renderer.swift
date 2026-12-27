@@ -28,6 +28,7 @@
       let allocator: any MTL4CommandAllocator
       let uniforms: any MTLBuffer
       let lights: any MTLBuffer
+      let shockwaves: any MTLBuffer
       var instances: any MTLBuffer
       var instanceCapacity: Int
     }
@@ -82,7 +83,7 @@
       self.fence = fence
 
       let tableDescriptor = MTL4ArgumentTableDescriptor()
-      tableDescriptor.maxBufferBindCount = FMBufferIndexPass + 1
+      tableDescriptor.maxBufferBindCount = FMBufferIndexShockwaves + 1
       tableDescriptor.maxTextureBindCount = FMTextureIndexAux + 1
       tableDescriptor.initializeBindings = true
       arguments = try device.makeArgumentTable(descriptor: tableDescriptor)
@@ -122,6 +123,9 @@
               device: device,
               length: Int(FM_MAX_POINT_LIGHTS) * MemoryLayout<FMPointLight>.stride,
               label: "lights \(index)"),
+            shockwaves: try residency.makeBuffer(
+              device: device, length: MemoryLayout<FMShockwaveList>.stride,
+              label: "shockwaves \(index)"),
             instances: try residency.makeBuffer(
               device: device, length: capacity * MemoryLayout<FMInstanceUniforms>.stride,
               label: "dynamic instances \(index)"),
@@ -250,8 +254,10 @@
       let items = try write(step.instances, slot: slotIndex)
       let frustum = Frustum(viewProjection: step.viewProjection)
       // A light outside the view lights nothing that is seen.
+      // Explosions first, so that a lit level never crowds them out.
       let lights = Array(
-        scene.lights.lazy.filter { frustum.intersects(center: $0.position, radius: $0.radius) }
+        [step.lights, scene.lights].joined().lazy
+          .filter { frustum.intersects(center: $0.position, radius: $0.radius) }
           .prefix(Int(FM_MAX_POINT_LIGHTS)))
       var uniforms = makeUniforms(frame, step: step, renderSize: targets.size)
       uniforms.pointLightCount = UInt32(lights.count)
@@ -261,6 +267,12 @@
           slot.lights.contents().copyMemory(from: base, byteCount: bytes.count)
         }
       }
+      var shockwaves = FMShockwaveList()
+      shockwaves.count = UInt32(step.shockwaves.count)
+      withUnsafeMutableBytes(of: &shockwaves.waves) { bytes in
+        step.shockwaves.withUnsafeBytes { bytes.copyMemory(from: $0) }
+      }
+      slot.shockwaves.contents().storeBytes(of: shockwaves, as: FMShockwaveList.self)
       slot.uniforms.contents().storeBytes(of: uniforms, as: FMFrameUniforms.self)
 
       let context = FrameContext(
@@ -270,7 +282,8 @@
           frustum.intersects(
             center: SIMD3($0.bounds.x, $0.bounds.y, $0.bounds.z), radius: $0.bounds.w)
         },
-        lightsAddress: slot.lights.gpuAddress, dynamicInstances: slot.instances,
+        lightsAddress: slot.lights.gpuAddress, shockwavesAddress: slot.shockwaves.gpuAddress,
+        dynamicInstances: slot.instances,
         dynamicItems: items,
         resetHistory: step.isReset || needsHistoryReset, fence: fence, arguments: arguments)
 

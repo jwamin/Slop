@@ -13,6 +13,8 @@
     let staticItems: [DrawItem]
     /// The point lights in view, `uniforms.pointLightCount` of them.
     let lightsAddress: MTLGPUAddress
+    /// This frame's `FMShockwaveList`.
+    let shockwavesAddress: MTLGPUAddress
     let dynamicInstances: any MTLBuffer
     let dynamicItems: [DrawItem]
     /// True on the first frame, after a restart and after a resize.

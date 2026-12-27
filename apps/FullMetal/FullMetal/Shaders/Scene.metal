@@ -135,7 +135,17 @@ static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool front
   float3 color = fmShade(material.baseColor.rgb, material.roughness, material.metallic,
                          in.worldPosition, normal, frame, lights);
   color += material.emissive;
-  return mix(color, float3(4.0, 3.5, 3.0), in.highlight * 0.6);
+  // The hit flash gives way to the overload.
+  float overload = saturate(in.highlight - 1.0);
+  color = mix(color, float3(4.0, 3.5, 3.0), saturate(in.highlight) * 0.6 * (1.0 - overload));
+  // A power cell about to blow: hot gold where it faces the eye, electric blue at the edges.
+  if (overload > 0.0) {
+    float facing = saturate(dot(normal, normalize(frame.cameraPosition - in.worldPosition)));
+    float3 hot = mix(float3(4.5, 0.8, 0.02) * (0.3 + 1.4 * pow(facing, 4.0)),
+                     float3(0.05, 1.6, 7.0), pow(1.0 - facing, 3.0));
+    color = mix(color, hot, overload);
+  }
+  return color;
 }
 
 fragment FMSceneOutput fmSceneFragment(
