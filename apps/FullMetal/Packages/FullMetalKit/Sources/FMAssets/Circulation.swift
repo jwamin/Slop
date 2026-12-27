@@ -112,11 +112,19 @@ enum Circulation {
     ]
     scene.slabs.append(Slab(top: top, thickness: slabThickness, surface: .stone))
     scene[.shell].prism(top: top, thickness: slabThickness)
+    finish(&scene, top, y: y)
     for edge in [near + 0.05, far - 0.05] {
       rail(
         &scene, from: point(turn, u, edge, y),
         to: point(turn, side * wingEnd(edge), edge, y))
     }
+  }
+
+  /// The floor laid over a level slab: timber on the roof walk, as on the decks.
+  private static func finish(_ scene: inout SceneBuilder, _ top: [SIMD3<Float>], y: Float) {
+    let lifted = top.map { $0 + SIMD3(0, 0.012, 0) }
+    scene[y == Layout.levelHeight(3) ? .timber : .floor].quad(
+      lifted[0], lifted[1], lifted[2], lifted[3], outward: SIMD3(0, 1, 0))
   }
 
   /// A level glass balustrade with a steel cap, standing on a floor, and its collider.
@@ -157,6 +165,7 @@ enum Circulation {
       ]
       scene.slabs.append(Slab(top: corners, thickness: slabThickness, surface: .stone))
       scene[.shell].prism(top: corners, thickness: slabThickness)
+      finish(&scene, corners, y: y)
       for radius in [bridge.lowerBound + 0.05, bridge.upperBound - 0.05] {
         rail(&scene, from: Layout.ring(a, radius, y), to: Layout.ring(b, radius, y))
       }

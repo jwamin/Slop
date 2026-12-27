@@ -335,6 +335,9 @@ enum RingBuilding {
       }
       // Shots stop at the glass: one tilted box per strip.
       let angle = (angles.lowerBound + angles.upperBound) / 2
+      // As wide as the bay is at the strip's own radius, so that none reaches over the roof
+      // beside the vault.
+      let radius = lerp(Layout.innerRadius, Layout.outerRadius, (Float(i) + 0.5) / Float(steps))
       let low = vaultPoint(angle, Float(i) / Float(steps))
       let high = vaultPoint(angle, Float(i + 1) / Float(steps))
       // Colliders only yaw, so each strip is a thin flat slab at its mean height.
@@ -343,7 +346,7 @@ enum RingBuilding {
           shape: .box(
             center: (low + high) / 2,
             halfExtents: SIMD3(
-              Layout.outerRadius * tan((angles.upperBound - angles.lowerBound) / 2),
+              radius * tan((angles.upperBound - angles.lowerBound) / 2),
               max(abs(high.y - low.y) / 2, 0.05),
               (Layout.outerRadius - Layout.innerRadius) / Float(steps) / 2),
             yaw: Layout.tangentYaw(angle)),

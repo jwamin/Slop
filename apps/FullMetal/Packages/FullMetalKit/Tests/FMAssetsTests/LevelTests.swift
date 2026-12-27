@@ -66,12 +66,17 @@ private func canStand(
   if stand == floor && level.waterLevel - floor > level.maximumWadeDepth { return false }
   if x < terrain.origin.x + radius || x > terrain.maximum.x - radius { return false }
   if z < terrain.origin.y + radius || z > terrain.maximum.y - radius { return false }
+  return !isBlocked(x: x, z: z, radius: radius, height: height, at: stand)
+}
+
+/// Whether a slab or collider overlaps an actor with its feet at `stand`.
+private func isBlocked(x: Float, z: Float, radius: Float, height: Float, at stand: Float) -> Bool {
   let low = stand + 0.05
   let high = stand + height
   if buckets.slabs(x: x, z: z).contains(where: {
     $0.obstructs(x: x, z: z, radius: radius, feet: stand, height: height)
   }) {
-    return false
+    return true
   }
   for collider in buckets.near(x: x, z: z) {
     switch collider.shape {
@@ -84,13 +89,13 @@ private func canStand(
       let localX = d.x * cos(yaw) - d.z * sin(yaw)
       let localZ = d.x * sin(yaw) + d.z * cos(yaw)
       let outside = SIMD2(max(abs(localX) - half.x, 0), max(abs(localZ) - half.z, 0))
-      if simd_length(outside) < radius { return false }
+      if simd_length(outside) < radius { return true }
     case .cylinder(let base, let size, let tall):
       if base.y >= high || base.y + tall <= low { continue }
-      if simd_distance(SIMD2(x, z), SIMD2(base.x, base.z)) < radius + size { return false }
+      if simd_distance(SIMD2(x, z), SIMD2(base.x, base.z)) < radius + size { return true }
     }
   }
-  return true
+  return false
 }
 
 /// Flood fill over a fine grid from the player spawn, over every floor. It never steps off an
@@ -98,6 +103,8 @@ private func canStand(
 private struct Reach {
   static let cell: Float = 0.25
   private var visited: Set<SIMD3<Int32>> = []
+  /// Where nothing stops a step off an edge, at the height stepped from.
+  private(set) var falls: [SIMD3<Float>] = []
 
   init(radius: Float, height: Float) {
     let spawn = level.playerSpawn.position
@@ -112,7 +119,14 @@ private struct Reach {
         let p = SIMD2(Float(next.x), Float(next.y)) * Reach.cell
         let stand = ground(x: p.x, z: p.y, feet: feet)
         let key = Reach.key(p.x, stand, p.y)
-        if visited.contains(key) || stand < feet - ActorMetrics.stepHeight { continue }
+        if stand < feet - ActorMetrics.stepHeight {
+          // A move that leaves the actor in the air is judged at its current height.
+          if !isBlocked(x: p.x, z: p.y, radius: radius, height: height, at: feet) {
+            falls.append(SIMD3(p.x, feet, p.y))
+          }
+          continue
+        }
+        if visited.contains(key) { continue }
         if stand == level.terrain.height(x: p.x, z: p.y),
           stand - level.terrain.height(x: from.x, z: from.y) > maximumRise
         {
@@ -391,6 +405,66 @@ struct LevelTests {
     #expect(!reach.contains(Layout.ring(0, 7, Layout.floorY)))
   }
 
+  /// A nose past the edge of a drop would look like a ledge that nobody can stand on.
+  @Test func noNoseIsDrawnBelowTheDrops() {
+    let shell = world.scene.staticInstances.filter { $0.material == Material.shell.rawValue }
+      .flatMap { world.scene.meshes[$0.mesh].vertices.map(\.position) }
+    for floor in 1...3 {
+      let y = Layout.levelHeight(floor)
+      let edge = Layout.deckRadii(floor).lowerBound
+      let nose = shell.filter { p in
+        let polar = Layout.polar(x: p.x, z: p.z)
+        return p.y > y - 0.4 && p.y < y && polar.radius > edge - 0.36 && polar.radius < edge - 0.05
+          && UpperFloors.dropAngles.contains {
+            abs(remainder(polar.angle - $0, 2 * .pi)) < UpperFloors.segmentAngle / 2 - 0.005
+          }
+      }
+      #expect(nose.isEmpty, "a ledge on floor \(floor) at \(nose.prefix(3))")
+    }
+  }
+
+  /// The rails hold everywhere: the only ways off an edge are the gaps left to drop through.
+  @Test func edgesAreRailedExceptAtTheDrops() {
+    let reach = Reach(radius: ActorMetrics.playerRadius, height: ActorMetrics.playerHeight)
+    var used = Set<SIMD2<Int>>()
+    var leaks: [SIMD3<Float>] = []
+    for p in reach.falls {
+      let polar = Layout.polar(x: p.x, z: p.z)
+      let floor = (1...3).first { abs(Layout.levelHeight($0) - p.y) < 0.01 }
+      let gap = UpperFloors.dropAngles.firstIndex {
+        abs(remainder(polar.angle - $0, 2 * .pi)) <= UpperFloors.segmentAngle / 2
+      }
+      if let floor, let gap, polar.radius < Layout.deckRadii(floor).lowerBound + 0.01 {
+        used.insert(SIMD2(floor, gap))
+      } else {
+        leaks.append(p)
+      }
+    }
+    #expect(leaks.isEmpty, "\(leaks.count) unrailed, first \(leaks.prefix(6))")
+    // And every gap can be stepped through.
+    #expect(used.count == 3 * UpperFloors.dropAngles.count)
+  }
+
+  /// The glass of a vault stays over its own atrium, so the roof beside it has no unseen wall.
+  @Test func vaultsDoNotReachOverTheRoof() {
+    var strips = 0
+    for collider in level.colliders {
+      guard case .box(let center, let half, let yaw) = collider.shape, collider.surface == .glass,
+        center.y > Layout.roofY, abs(half.z - 0.8) < 0.001
+      else { continue }
+      strips += 1
+      for side: Float in [-1, 1] {
+        for end: Float in [-1, 1] {
+          let corner = center + simd_quatf.yaw(yaw).act(SIMD3(side * half.x, 0, end * half.z))
+          let polar = Layout.polar(x: corner.x, z: corner.z)
+          let beyond = abs(remainder(polar.angle, .pi / 2)) - Layout.atriumHalfAngle
+          #expect(beyond * polar.radius < 0.06, "\(beyond * polar.radius) m over the roof")
+        }
+      }
+    }
+    #expect(strips == 4 * 3 * 10)
+  }
+
   @Test func stairsAreGentleAndJoinTheirFloors() {
     for (number, flight) in Circulation.flights.enumerated() {
       #expect(flight.from == number)
@@ -506,10 +580,10 @@ struct LevelTests {
         for radius in stride(from: edge - 0.1, through: edge + 0.8, by: 0.1) {
           let p = Layout.ring(angle, radius, y)
           #expect(
-            canStand(
+            !isBlocked(
               x: p.x, z: p.z, radius: ActorMetrics.playerRadius,
-              height: ActorMetrics.playerHeight, feet: y) || radius < edge,
-            "rail across the gap at \(angle), floor \(floor)")
+              height: ActorMetrics.playerHeight, at: y),
+            "in the way of the gap at \(angle), floor \(floor)")
         }
       }
     }

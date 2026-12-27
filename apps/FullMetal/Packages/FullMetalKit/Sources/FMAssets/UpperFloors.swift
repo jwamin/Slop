@@ -14,6 +14,8 @@ enum UpperFloors {
   static let seaDoors: Set<Int> = [-6, -3, 3, 5]
   static let gardenDoors: Set<Int> = [-5, -2, 2, 4]
   static let doorWidth: Float = 2.4
+  /// Where the upper floors' columns stand: clear of the line the bridges lead along.
+  private static let columnRadius: Float = 73.4
   /// Bays with a ceiling light on the upper floors.
   private static let litBays: Set<Int> = [-4, 4]
 
@@ -94,10 +96,14 @@ enum UpperFloors {
       }
     }
     for (nose, sign) in [(outer, Float(1)), (inner, Float(-1))] {
-      RingBuilding.arc(
-        &scene[.shell], angles: wing,
-        radii: min(nose, nose + sign * 0.35)...max(nose, nose + sign * 0.35),
-        y: (y - 0.17)...(y + 0.07))
+      // No nose at a drop: it would look like a ledge, and nothing stands on it.
+      for i in 0..<segments where !(sign < 0 && dropSegments.contains(i)) {
+        let a = start + Float(i) * segmentAngle
+        RingBuilding.arc(
+          &scene[.shell], angles: a...(a + segmentAngle),
+          radii: min(nose, nose + sign * 0.35)...max(nose, nose + sign * 0.35),
+          y: (y - 0.17)...(y + 0.07))
+      }
       let strip = nose - sign * 0.4
       RingBuilding.arc(
         &scene[.lamp], angles: wing, radii: (strip - 0.1)...(strip + 0.1),
@@ -119,11 +125,12 @@ enum UpperFloors {
     // The column lines at the ends of a wing are left open for the bridge.
     if !Layout.isAtrium(bay - 1) {
       scene.pillar(
-        .shell, base: Layout.ring(Layout.bayStart(bay), 71, top), radius: 0.3, height: ceiling,
+        .shell, base: Layout.ring(Layout.bayStart(bay), columnRadius, top), radius: 0.3,
+        height: ceiling,
         surface: .stone)
       scene[.timber].tube(
-        from: Layout.ring(Layout.bayStart(bay), 71, top),
-        to: Layout.ring(Layout.bayStart(bay), 71, top + 0.12), radius: 0.36, sides: 12)
+        from: Layout.ring(Layout.bayStart(bay), columnRadius, top),
+        to: Layout.ring(Layout.bayStart(bay), columnRadius, top + 0.12), radius: 0.36, sides: 12)
     }
     scene[.lamp].torus(
       center: Layout.ring(angle, 71, top + ceiling - 0.05), radius: 1.2, thickness: 0.05,
