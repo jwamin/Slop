@@ -56,6 +56,28 @@
       #expect(changedFarAway == 0, "\(changedFarAway)")
     }
 
+    @Test(arguments: [false, true])
+    func theOverloadStartsWithoutAFlash(reducesMotion: Bool) throws {
+      let harness = try RenderHarness()
+      let output = try harness.makeOutput(width: Self.width, height: Self.height)
+      let settings = RenderSettings(upscaling: .native, reducesMotion: reducesMotion)
+      // The body of the test scene's enemy, after `time` seconds of dying.
+      func color(_ time: Float) throws -> SIMD3<Int> {
+        let snapshot = blastSnapshot([SIMD3(1.8, 0, -5.5)], activityTime: time)
+        try harness.renderer.render(
+          TestScene.makeFrame(snapshot: snapshot, settings: settings), into: output)
+        let value = try harness.read(output, as: UInt32.self)[0.68, 0.55]
+        return SIMD3(Int(value >> 16 & 0xff), Int(value >> 8 & 0xff), Int(value & 0xff))
+      }
+      let before = try color(0.899)
+      let after = try color(0.901)
+      let change = after &- before
+      #expect(abs(change.x) <= 12 && abs(change.y) <= 12 && abs(change.z) <= 12, "\(change)")
+      // It does glow by the end.
+      let end = try color(1)
+      #expect(end.x > before.x + 20, "\(before) \(end)")
+    }
+
     @Test func aBlastBehindTheWeaponLeavesItAlone() throws {
       // The camera is close to the shell, where the bend comes nearest the eye.
       let center = SIMD3<Float>(0.6, 0, -2.2)
@@ -178,7 +200,7 @@
         let wave = FMShockwave(
           center: SIMD3(0.4, 0, -distance), radius: 2.5, width: 0.6, strength: 1)
         let all = try bends(waves: Array(repeating: wave, count: 8))
-        #expect(all.allSatisfy { $0 <= 0.0351 }, "\(distance): \(all.max() ?? 0)")
+        #expect(all.allSatisfy { $0 <= 0.0551 }, "\(distance): \(all.max() ?? 0)")
         let one = try bends(waves: [wave])
         #expect((one.max() ?? 0) > 0.001, "\(distance)")
       }

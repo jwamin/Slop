@@ -72,7 +72,7 @@ struct Explosions {
       return FMShockwave(
         center: blast.center,
         radius: 0.25 + (Self.shockwaveRadius - 0.25) * (1 - pow(left, 2.5)),
-        width: 0.28 + 0.35 * age, strength: pow(left, 1.4))
+        width: 0.28 + 0.35 * age, strength: left)
     }
     return Array(live.suffix(Int(FM_MAX_SHOCKWAVES)))
   }

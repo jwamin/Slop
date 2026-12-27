@@ -13,7 +13,7 @@ struct FMBlastSample {
 };
 
 // Largest total displacement, as a fraction of the picture's height.
-constant float fmMaximumBend = 0.035;
+constant float fmMaximumBend = 0.055;
 // Nothing nearer than this is bent, which keeps the weapon still.
 constant float fmNearestBend = 1.15;
 
@@ -65,7 +65,7 @@ static FMBlastSample fmBlastSample(float2 ndc, float2 uv, constant FMFrameUnifor
     float rimWidth = min(0.035 + 0.05 * wave.width, 0.012 * range);
     float rim = (miss - wave.radius) / rimWidth;
     float outside = smoothstep(1.2, 2.1, range / wave.radius) * step(0.0, along);
-    result.glow += float3(0.9, 1.7, 2.6) * exp(-rim * rim) * wave.strength * outside * open;
+    result.glow += float3(0.4, 0.75, 1.15) * exp(-rim * rim) * wave.strength * outside * open;
 
     // The fireball of the first instants, which the wave's small radius stands for.
     float young = saturate(1.0 - (wave.radius - 0.25) / 1.2);
@@ -86,7 +86,7 @@ static FMBlastSample fmBlastSample(float2 ndc, float2 uv, constant FMFrameUnifor
     profile += 0.7 * within * (1.0 - within * within);
     // The band's width on screen, as a fraction of the picture's height.
     float projected = wave.width * focal.y * 0.5 / max(along, 1.0);
-    float amount = min(projected * 0.6, fmMaximumBend) * wave.strength * mix(0.35, 1.0, inside)
+    float amount = min(projected * 0.8, fmMaximumBend) * wave.strength * mix(0.5, 1.0, inside)
         * smoothstep(0.0, 0.3 * wave.radius, miss) * open;
     float2 outward = away.xy / max(miss, 1e-4);
     // Sampling nearer the centre pushes the picture outwards. uv has y down.
@@ -118,14 +118,24 @@ fragment float4 fmToneMapFragment(
   float3 radiance = source.sample(linearSampler, uv).rgb;
   if (shockwaves.count > 0) {
     FMBlastSample blast = fmBlastSample(in.ndc, uv, frame, shockwaves, depth);
-    if (any(blast.offset != 0.0)) {
-      // A slight split of the colours along the bend.
+    // A slight split of the colours along the bend.
+    float3 split = float3(1.1, 1.0, 0.9);
+    // Never drag something in front of the shell, a wall or the weapon, across it: where the
+    // full bend would, take the largest part of it that does not, down to a quarter, the same
+    // for all three colours.
+    float reach = any(blast.offset != 0.0) ? 1.0 : 0.0;
+    for (; reach > 0.2; reach -= 0.125) {
+      bool clear = true;
       for (int channel = 0; channel < 3; channel++) {
-        float2 from = uv + blast.offset * (1.18 - 0.18 * float(channel));
-        // Never drag something in front of the shell, a wall or the weapon, across it.
-        if (fmNearestDistance(depth, from, frame) >= blast.depth - 0.1) {
+        float2 from = uv + blast.offset * (split[channel] * reach);
+        clear = clear && fmNearestDistance(depth, from, frame) >= blast.depth - 0.1;
+      }
+      if (clear) {
+        for (int channel = 0; channel < 3; channel++) {
+          float2 from = uv + blast.offset * (split[channel] * reach);
           radiance[channel] = source.sample(linearSampler, from)[channel];
         }
+        break;
       }
     }
     radiance += blast.glow;
