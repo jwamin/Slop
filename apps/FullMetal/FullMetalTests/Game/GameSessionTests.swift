@@ -13,6 +13,7 @@ private struct StubSimulation: Simulating {
   mutating func step(_ input: InputFrame) -> [GameEvent] {
     snapshot.tick += 1
     log.inputs.append(input)
+    snapshot.enemies = log.enemies
     let events = log.events
     log.events = []
     return events
@@ -28,6 +29,7 @@ private final class StubLog {
   var inputs: [InputFrame] = []
   var events: [GameEvent] = []
   var seeds: [UInt64] = []
+  var enemies: [EnemyState] = []
 }
 
 @MainActor
@@ -110,9 +112,18 @@ private struct Rig {
     run(InputFrame(menu: [.select]))
   }
 
-  func finish(won: Bool) {
+  /// Decides the match on the next tick. The end screen comes later.
+  func decide(won: Bool) {
     log.events = [won ? .matchWon : .matchLost]
     run()
+  }
+
+  /// Decides the match and runs on until the end screen.
+  func finish(won: Bool) {
+    decide(won: won)
+    for _ in 0..<GameSession.endScreenDelayTicks * 2 where screen == .playing {
+      run()
+    }
   }
 }
 
@@ -340,6 +351,91 @@ struct GameSessionTests {
     #expect(rig.screen == .playing)
     #expect(rig.log.seeds.count == 2)
     #expect(!rig.audio.isPaused)
+  }
+
+  private let dying = EnemyState(id: 1, position: .zero, activity: .dying)
+
+  @Test(arguments: [true, false])
+  func theEndScreenWaitsForTheLastBlast(won: Bool) {
+    let rig = Rig()
+    rig.start()
+    rig.log.enemies = [dying]
+    rig.decide(won: won)
+    // However long the enemy takes to blow up, the match keeps running.
+    rig.run(frames: 200)
+    #expect(rig.screen == .playing)
+    #expect(rig.log.inputs.count == 201)
+    rig.log.enemies = []
+    rig.run(frames: GameSession.endScreenDelayTicks - 2)
+    #expect(rig.screen == .playing)
+    rig.run(frames: 4)
+    #expect(rig.screen == .ended(won: won))
+    // It stops there, and the result is not delivered again.
+    let ticks = rig.log.inputs.count
+    rig.run(frames: 200)
+    #expect(rig.log.inputs.count == ticks)
+    #expect(rig.screen == .ended(won: won))
+  }
+
+  @Test(arguments: [true, false])
+  func pausingHoldsBackTheEndScreen(byFocusLoss: Bool) {
+    let rig = Rig()
+    rig.start()
+    rig.decide(won: true)
+    rig.run(frames: 20)
+    if byFocusLoss {
+      rig.session.loseFocus()
+    } else {
+      rig.run(InputFrame(pause: true))
+    }
+    let ticks = rig.log.inputs.count
+    rig.run(frames: 200)
+    #expect(rig.screen == .paused)
+    #expect(rig.log.inputs.count == ticks)
+    rig.run(InputFrame(pause: true))
+    #expect(rig.screen == .playing)
+    // Only what was left of the wait.
+    rig.run(frames: GameSession.endScreenDelayTicks - 25)
+    #expect(rig.screen == .playing)
+    rig.run(frames: 10)
+    #expect(rig.screen == .ended(won: true))
+    rig.run(frames: 40)
+    rig.run(InputFrame(menu: [.select]))
+    #expect(rig.screen == .playing)
+    // The old result is gone.
+    rig.run(frames: 200)
+    #expect(rig.screen == .playing)
+  }
+
+  @Test func restartingDuringTheWaitForgetsTheResult() {
+    let rig = Rig()
+    rig.start()
+    rig.decide(won: false)
+    rig.run(InputFrame(pause: true))
+    rig.session.perform(.restart)
+    rig.run(frames: 200)
+    #expect(rig.screen == .playing)
+    #expect(rig.log.seeds.count == 2)
+  }
+
+  @Test func aDecidedMatchIgnoresPlayInput() {
+    let rig = Rig()
+    rig.start()
+    rig.decide(won: true)
+    let frame = rig.run(InputFrame(look: SIMD2(0.5, 0), fireHeld: true), frames: 3)
+    #expect(frame.camera.yaw == 0)
+    #expect(!rig.log.inputs.contains { $0.fireHeld })
+  }
+
+  @Test func reduceMotionReachesTheRenderer() {
+    let rig = Rig()
+    #expect(!rig.run().settings.reducesMotion)
+    rig.session.reducesMotion = true
+    #expect(rig.run().settings.reducesMotion)
+    rig.start()
+    #expect(rig.run().settings.reducesMotion)
+    rig.session.reducesMotion = false
+    #expect(!rig.run().settings.reducesMotion)
   }
 
   @Test func quittingFromPauseReturnsToTheTitle() {

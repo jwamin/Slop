@@ -6,6 +6,7 @@ struct RootView: View {
   let model: GameModel
 
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     ZStack {
@@ -29,6 +30,10 @@ struct RootView: View {
       }
     }
     .task { await model.load() }
+    // Also when it changes while running.
+    .onChange(of: reduceMotion, initial: true) { _, reduces in
+      model.setReducesMotion(reduces)
+    }
     // Initially too: the app may be launched without being on screen.
     .onChange(of: scenePhase, initial: true) { _, phase in
       model.setActive(phase == .active, isVisible: phase != .background)

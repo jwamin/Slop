@@ -23,6 +23,7 @@ final class GameModel {
   @ObservationIgnored private var isLoading = false
   @ObservationIgnored private var isActive = true
   @ObservationIgnored private(set) var isVisible = true
+  @ObservationIgnored private(set) var reducesMotion = false
 
   func load() async {
     // A test bundle hosted in the app must not start a game.
@@ -66,6 +67,7 @@ final class GameModel {
         loop.onFailure = { [weak self] in
           self?.renderingFailed()
         }
+        session.reducesMotion = reducesMotion
         #if DEBUG && os(macOS)
           autoplay?.attach(session: session, loop: loop)
         #endif
@@ -93,6 +95,14 @@ final class GameModel {
   func loseFocus() {
     if case .ready(let session) = status {
       session.loseFocus()
+    }
+  }
+
+  /// Follows the system's Reduce Motion setting.
+  func setReducesMotion(_ reducesMotion: Bool) {
+    self.reducesMotion = reducesMotion
+    if case .ready(let session) = status {
+      session.reducesMotion = reducesMotion
     }
   }
 
