@@ -66,6 +66,14 @@ nonisolated struct RebuildBudget {
       renderer = try Renderer(resources: resources)
     }
 
+    #if DEBUG
+      /// Another renderer of the same world, so that screenshots and benchmarks leave the
+      /// history of the one on screen alone.
+      func makeRenderer() throws -> Renderer {
+        try Renderer(resources: resources)
+      }
+    #endif
+
     /// Starts drawing into `layer`, leaving any earlier one.
     func attach(_ layer: CAMetalLayer) {
       guard self.layer !== layer else { return }

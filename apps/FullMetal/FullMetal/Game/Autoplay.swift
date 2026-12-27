@@ -21,6 +21,7 @@
     private let isMuted: Bool
     private var stage = Stage.title
     private var stageAge = 0.0
+    private var shownScreen = AppScreen.title
     private var matchAge = 0.0
     private var hasPaused = false
     private var nextShot = 4.0
@@ -73,6 +74,12 @@
       guard let session else { return InputFrame() }
       stageAge += duration
       let screen = session.state.screen
+      if screen != shownScreen {
+        if case .ended = screen, let blast = recorder?.lastExplosion {
+          log("end screen \(format((ContinuousClock.now - blast) / .seconds(1))) s after a blast")
+        }
+        shownScreen = screen
+      }
       switch stage {
       case .title:
         if stageAge > 1.5 {
@@ -156,15 +163,15 @@
     }
 
     private func finish(reason: String) {
-      guard stage != .done, let loop, let session else { return }
+      guard stage != .done, let loop else { return }
       stage = .done
       log("result: \(reason)")
       log("drawable: \(Int(lastSize.width))x\(Int(lastSize.height))")
       log("display link interval ms: \(summary(intervals))")
       log("main thread per frame ms (game and encoding): \(summary(costs))")
       log("GPU error: \(loop.renderer.gpuErrorDescription ?? "none")")
-      benchmark(session: session, loop: loop)
-      atrium(session: session)
+      tour()
+      benchmarks()
       if let recorder {
         log("audio muted: \(isMuted)")
         log("audio frames: \(recorder.updates), pause changes: \(recorder.pauses)")
@@ -179,54 +186,206 @@
       NSApp.terminate(nil)
     }
 
-    /// Frames drawn back to back offscreen, which shows the headroom that pacing hides.
-    private func benchmark(session: GameSession, loop: RenderLoop) {
-      guard let texture = offscreenTexture() else { return }
-      let frame = RenderFrame(
-        snapshot: session.snapshot, camera: session.camera, time: 100)
-      let count = 120
-      do {
-        let start = ContinuousClock.now
-        for _ in 0..<count {
-          try loop.renderer.render(frame, into: texture)
-        }
-        try loop.renderer.waitUntilIdle()
-        let each = (ContinuousClock.now - start) / .milliseconds(1) / Double(count)
-        log("offscreen throughput ms per frame: \(format(each))")
-      } catch {
-        log("offscreen benchmark failed: \(error)")
+    // MARK: - Tour
+
+    private struct Viewpoint {
+      var name: String
+      var position: SIMD3<Float>
+      var yaw: Float
+      var pitch: Float
+
+      var camera: CameraPose { CameraPose(position: position, yaw: yaw, pitch: pitch) }
+    }
+
+    /// The generated building, whose layout the app does not otherwise need: the centre of
+    /// the ring, and the height of the ground and of each floor above it.
+    private static let ringCenter = SIMD2<Float>(0, 60)
+    private static let floors: [Float] = [2.4, 7.4, 11.2, 15]
+    /// The wing east of the northern atrium, from the middle of that atrium.
+    private static let wing: Float = 0.56
+
+    private static func ring(_ angle: Float, _ radius: Float, _ y: Float) -> SIMD3<Float> {
+      SIMD3(ringCenter.x + radius * sin(angle), y, ringCenter.y - radius * cos(angle))
+    }
+
+    /// In a wing on `floor`, looking along it at the northern atrium.
+    private static func wingView(_ name: String, floor: Int) -> Viewpoint {
+      Viewpoint(
+        name: name,
+        position: ring(wing, 71, floors[floor] + ActorMetrics.playerEyeHeight),
+        yaw: atan2(cos(wing), sin(wing)), pitch: -0.04)
+    }
+
+    /// Looks from places the script never goes.
+    private static var views: [Viewpoint] {
+      let eye = ActorMetrics.playerEyeHeight
+      let ground = floors[0] + eye
+      return [
+        Viewpoint(name: "atrium-sea", position: SIMD3(0, ground, -11), yaw: 0, pitch: 0.1),
+        Viewpoint(name: "atrium-court", position: SIMD3(0, ground, -11), yaw: .pi, pitch: 0.1),
+        wingView("ground-wing", floor: 0),
+        wingView("second-floor", floor: 1),
+        wingView("third-floor", floor: 2),
+        wingView("roof", floor: 3),
+        Viewpoint(
+          name: "roof-garden", position: ring(wing, 62, floors[3] + eye), yaw: .pi - wing,
+          pitch: -0.35),
+        // Each flight of stairs in the northern atrium, from its foot.
+        Viewpoint(name: "stair-1", position: SIMD3(2.5, ground, -6.5), yaw: .pi / 2, pitch: 0.2),
+        Viewpoint(
+          name: "stair-2", position: SIMD3(-7, floors[1] + eye, -15.5), yaw: -.pi / 2,
+          pitch: 0.15),
+        Viewpoint(
+          name: "stair-3", position: SIMD3(7, floors[2] + eye, -7.35), yaw: .pi / 2,
+          pitch: 0.2),
+        Viewpoint(name: "garden", position: SIMD3(0, ground, 8), yaw: .pi, pitch: 0.06),
+        Viewpoint(name: "far-coast", position: SIMD3(14, 3.2, 166), yaw: 0.22, pitch: 0.12),
+        Viewpoint(name: "aerial", position: SIMD3(0, 215, -135), yaw: .pi, pitch: -0.86),
+      ]
+    }
+
+    private func tour() {
+      for view in Self.views {
+        guard let renderer = makeRenderer() else { return }
+        write(still(view.camera), name: view.name, overlay: false, renderer: renderer)
+      }
+      for floor in [0, 3] {
+        let name = floor == 0 ? "inside" : "roof"
+        blast(
+          Self.wingView("blast-\(name)", floor: floor),
+          enemies: Self.targets(floor: floor, count: 1))
+        blast(
+          Self.wingView("blasts-\(name)", floor: floor),
+          enemies: Self.targets(floor: floor, count: 8))
+      }
+      // Halfway up the first flight, where debris has a slope under it.
+      blast(
+        Viewpoint(
+          name: "blast-stair",
+          position: SIMD3(0, Self.floors[0] + 1.5 + ActorMetrics.playerEyeHeight, -6.5),
+          yaw: .pi / 2, pitch: -0.15),
+        enemies: [
+          EnemyState(
+            id: 999, position: SIMD3(-5.6, (Self.floors[0] + Self.floors[1]) / 2, -6.5),
+            yaw: -.pi / 2, health: 0, activity: .dying,
+            activityTime: Conventions.enemyDyingDuration)
+        ])
+    }
+
+    private func still(
+      _ camera: CameraPose, enemies: [EnemyState] = [], time: Double = 100,
+      upscaling: UpscalingMode = .native
+    ) -> RenderFrame {
+      RenderFrame(
+        snapshot: WorldSnapshot(enemies: enemies), camera: camera, time: time,
+        settings: RenderSettings(upscaling: upscaling))
+    }
+
+    /// Enemies about to blow up, ahead of a wing view, clear of its columns.
+    private static func targets(floor: Int, count: Int) -> [EnemyState] {
+      let places: [(ahead: Float, radius: Float)] = [
+        (5, 72.6), (7.5, 69.4), (9, 69.8), (11, 71.5), (13, 70), (15, 72), (17, 71), (20, 70.5),
+      ]
+      return places.prefix(count).enumerated().map { index, place in
+        EnemyState(
+          id: EntityID(1_000 + index),
+          position: ring(wing - place.ahead / place.radius, place.radius, floors[floor]),
+          yaw: atan2(cos(wing), sin(wing)) + .pi, health: 0, activity: .dying,
+          activityTime: Conventions.enemyDyingDuration)
       }
     }
 
-    /// Looks from places the script never goes: the atrium, the garden, the far coast and
-    /// above.
-    private func atrium(session: GameSession) {
-      let eye = 2.4 + ActorMetrics.playerEyeHeight
-      let views: [(String, SIMD3<Float>, yaw: Float, pitch: Float)] = [
-        ("atrium-sea", SIMD3(0, eye, -11), 0, 0.1),
-        ("atrium-court", SIMD3(0, eye, -11), .pi, 0.1),
-        ("garden", SIMD3(0, eye, 8), .pi, 0.06),
-        ("far-coast", SIMD3(14, 3.2, 166), 0.22, 0.12),
-        ("aerial", SIMD3(0, 215, -135), .pi, -0.86),
-      ]
-      for (name, position, yaw, pitch) in views {
-        let frame = RenderFrame(
-          snapshot: session.snapshot,
-          camera: CameraPose(position: position, yaw: yaw, pitch: pitch), time: 100,
-          settings: RenderSettings(upscaling: .native))
-        write(frame, name: name, overlay: false)
+    /// Enemies just before they blow, and at moments after.
+    private func blast(_ view: Viewpoint, enemies: [EnemyState]) {
+      guard let renderer = makeRenderer() else { return }
+      write(
+        still(view.camera, enemies: enemies, time: 10), name: "\(view.name)-overload",
+        overlay: false, renderer: renderer)
+      // A blast starts with the first frame that no longer has its enemy.
+      let start = 10.02
+      render(still(view.camera, time: start), renderer: renderer)
+      for age in [0.05, 0.2, 0.45, 1.0] {
+        write(
+          still(view.camera, time: start + age), name: "\(view.name)-\(Int(age * 1000))ms",
+          overlay: false, renderer: renderer)
       }
+    }
+
+    // MARK: - Benchmarks
+
+    /// GPU cost of frames as the game draws them (temporal upscaling), offscreen. One at a
+    /// time gives the time of a whole frame, which bounds the GPU's from above; back to back
+    /// shows the throughput.
+    private func benchmarks() {
+      let sizes = [lastSize, CGSize(width: 3456, height: 2234)]
+      let scenes: [(name: String, floor: Int, blasts: Int)] = [
+        ("inside", 0, 0), ("inside, 8 blasts", 0, 8), ("roof", 3, 0), ("roof, 8 blasts", 3, 8),
+      ]
+      for size in sizes {
+        lastSize = size
+        for scene in scenes {
+          do {
+            try benchmark(scene.name, floor: scene.floor, blasts: scene.blasts)
+          } catch {
+            log("benchmark \(scene.name) failed: \(error)")
+          }
+        }
+      }
+    }
+
+    private func benchmark(_ name: String, floor: Int, blasts: Int) throws {
+      guard let renderer = makeRenderer(), let texture = offscreenTexture() else { return }
+      let camera = Self.wingView(name, floor: floor).camera
+      let enemies = Self.targets(floor: floor, count: blasts)
+      var time = 0.0
+      var index = 0
+      func draw() throws {
+        // A new set every 45 frames keeps all the shockwaves going.
+        let isArming = index % 45 == 0
+        try renderer.render(
+          still(camera, enemies: isArming ? enemies : [], time: time, upscaling: .temporal),
+          into: texture)
+        index += 1
+        time += 1.0 / 60.0
+      }
+      for _ in 0..<60 { try draw() }
+      try renderer.waitUntilIdle()
+
+      var each: [Double] = []
+      for _ in 0..<180 {
+        let start = ContinuousClock.now
+        try draw()
+        try renderer.waitUntilIdle()
+        each.append((ContinuousClock.now - start) / .milliseconds(1))
+      }
+      let count = 180
+      let start = ContinuousClock.now
+      for _ in 0..<count { try draw() }
+      try renderer.waitUntilIdle()
+      let throughput = (ContinuousClock.now - start) / .milliseconds(1) / Double(count)
+      log("\(name) at \(texture.width)x\(texture.height)")
+      log("  one frame at a time ms: \(summary(each))")
+      log("  back to back ms per frame: \(format(throughput))")
     }
 
     // MARK: - Screenshots
 
     private func snap(_ name: String) {
-      guard let session else { return }
+      guard let session, let renderer = makeRenderer() else { return }
       let frame = RenderFrame(
         snapshot: session.snapshot, camera: session.camera, time: 100,
         settings: RenderSettings(upscaling: .native))
-      write(frame, name: name, overlay: true)
+      write(frame, name: name, overlay: true, renderer: renderer)
       skippedFrames = 4
+    }
+
+    private func makeRenderer() -> Renderer? {
+      do {
+        return try loop?.makeRenderer()
+      } catch {
+        log("renderer failed: \(error)")
+        return nil
+      }
     }
 
     private func offscreenTexture() -> (any MTLTexture)? {
@@ -244,11 +403,20 @@
       return texture
     }
 
-    private func write(_ frame: RenderFrame, name: String, overlay: Bool) {
-      guard let loop, let session, let texture = offscreenTexture() else { return }
+    private func render(_ frame: RenderFrame, renderer: Renderer) {
+      guard let texture = offscreenTexture() else { return }
       do {
-        try loop.renderer.render(frame, into: texture)
-        try loop.renderer.waitUntilIdle()
+        try renderer.render(frame, into: texture)
+      } catch {
+        log("render failed: \(error)")
+      }
+    }
+
+    private func write(_ frame: RenderFrame, name: String, overlay: Bool, renderer: Renderer) {
+      guard let session, let texture = offscreenTexture() else { return }
+      do {
+        try renderer.render(frame, into: texture)
+        try renderer.waitUntilIdle()
       } catch {
         log("screenshot \(name) failed: \(error)")
         return
@@ -316,6 +484,7 @@
     private(set) var counts: [String: Int] = [:]
     private(set) var updates = 0
     private(set) var pauses = 0
+    private(set) var lastExplosion: ContinuousClock.Instant?
 
     init(audio: any GameAudio) {
       self.audio = audio
@@ -331,6 +500,7 @@
       for event in events {
         let name = String(String(describing: event).prefix { $0 != "(" })
         counts[name, default: 0] += 1
+        if case .enemyExploded = event { lastExplosion = .now }
       }
       audio.update(listener: listener, events: events)
     }

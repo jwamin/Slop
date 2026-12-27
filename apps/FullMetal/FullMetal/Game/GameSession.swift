@@ -10,6 +10,9 @@ final class GameSession {
   static let maximumStepsPerFrame = 5
   /// Seconds the end screen ignores choices, so that play input cannot dismiss it.
   static let endInputDelay = 0.5
+  /// Ticks of play still shown once a match is over and no enemy is left dying, so that the
+  /// last blast is seen before the end screen covers it.
+  static let endScreenDelayTicks = 60
   /// How long sound keeps playing after a match, so that the closing sounds are heard.
   static let endAudioTail = Duration.seconds(1.5)
 
@@ -19,6 +22,8 @@ final class GameSession {
 
   /// For unattended runs, where another app may take focus at any time.
   @ObservationIgnored var ignoresFocusLoss = false
+  /// The system's Reduce Motion setting, passed on to the renderer.
+  @ObservationIgnored var reducesMotion = false
   /// Set for good by `halt()`.
   @ObservationIgnored private(set) var isHalted = false
   /// Silences the game a while after a match ends, whether or not frames are still drawn.
@@ -44,6 +49,9 @@ final class GameSession {
   @ObservationIgnored private var shownScreen: AppScreen
   @ObservationIgnored private var time = 0.0
   @ObservationIgnored private var endedAge = 0.0
+  /// Whether the match was won, from the tick that decides it until the end screen.
+  @ObservationIgnored private var result: Bool?
+  @ObservationIgnored private var ticksSinceLastBlast = 0
   @ObservationIgnored private var isCaptureRequested = false
   @ObservationIgnored private var isAudioPaused = false
   @ObservationIgnored private var isAudioTailOver = false
@@ -189,27 +197,50 @@ final class GameSession {
   // MARK: - Simulation
 
   private func step(with polled: InputFrame, duration: Double) {
-    pending.merge(polled)
+    // Nothing is left to control once the match is decided.
+    if result == nil {
+      pending.merge(polled)
+    }
     for _ in 0..<accumulator.advance(by: duration) {
       previous = simulation.snapshot
       let happened = simulation.step(pending)
       pending.consumeTransients()
       events += happened
-      if happened.contains(.matchWon) {
-        send(.matchEnded(won: true))
-        return
+      if result == nil {
+        if happened.contains(.matchWon) {
+          decide(won: true)
+        } else if happened.contains(.matchLost) {
+          decide(won: false)
+        }
       }
-      if happened.contains(.matchLost) {
-        send(.matchEnded(won: false))
+      if let won = result, isEndScreenDue() {
+        result = nil
+        send(.matchEnded(won: won))
         return
       }
     }
+  }
+
+  private func decide(won: Bool) {
+    result = won
+    ticksSinceLastBlast = 0
+    pending = InputFrame()
+  }
+
+  /// Counts one tick of a decided match. Pausing stops the ticks, and so the wait.
+  private func isEndScreenDue() -> Bool {
+    guard !simulation.snapshot.enemies.contains(where: { $0.activity == .dying }) else {
+      return false
+    }
+    ticksSinceLastBlast += 1
+    return ticksSinceLastBlast > Self.endScreenDelayTicks
   }
 
   private func startNewMatch() {
     simulation.reset(seed: makeSeed())
     previous = simulation.snapshot
     accumulator.reset()
+    result = nil
     events = []
     updateHUD(simulation.snapshot)
   }
@@ -309,7 +340,9 @@ final class GameSession {
     shown.player.yaw = yaw
     shown.player.pitch = pitch
     let pose = CameraPose(position: shown.player.eyePosition, yaw: yaw, pitch: pitch)
-    return RenderFrame(snapshot: shown, camera: pose, time: time)
+    return RenderFrame(
+      snapshot: shown, camera: pose, time: time,
+      settings: RenderSettings(reducesMotion: reducesMotion))
   }
 
   private func updateHUD(_ snapshot: WorldSnapshot) {

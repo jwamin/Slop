@@ -47,6 +47,23 @@
       }
     }
 
+    @Test func everySpawnHasAPathToThePlayerInEveryWingOfEveryFloorAndTheRoof() {
+      let level = WorldGenerator.makeWorld().level
+      let world = CollisionWorld(level: level)
+      var navigation = NavigationGrid(world: world)
+      // The middle of each wing, between two atria, on all four levels.
+      for quarter in Layout.quarters {
+        for floor in 0...3 {
+          let place = Layout.ring(quarter + .pi / 4, 71, Layout.levelHeight(floor))
+          let feet = world.ground(SIMD2(place.x, place.z), feet: place.y)
+          #expect(abs(feet - place.y) < 0.05, "nothing to stand on at \(place)")
+          expectPaths(
+            to: SIMD3(place.x, feet, place.z), level: level, world: world,
+            navigation: &navigation)
+        }
+      }
+    }
+
     private func expectPaths(
       to goal: SIMD3<Float>, level: LevelData, world: CollisionWorld,
       navigation: inout NavigationGrid
