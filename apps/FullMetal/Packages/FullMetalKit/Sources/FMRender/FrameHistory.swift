@@ -38,13 +38,26 @@ struct FrameHistory {
   private var viewProjection: simd_float4x4?
   private var epoch: UInt32 = 0
   private var time: Double = 0
+  private var bob = WeaponBob()
+  private var playerPosition = SIMD3<Float>.zero
 
   mutating func advance(
     _ frame: RenderFrame, parts: [ModelKind: [MeshInstance]], aspectRatio: Float
   ) -> Step {
     let snapshot = frame.snapshot
     let isReset = viewProjection == nil || snapshot.epoch != epoch
-    if isReset { models = [:] }
+    if isReset {
+      models = [:]
+      bob = WeaponBob()
+    }
+    let player = snapshot.player
+    if !isReset {
+      let step = player.position - playerPosition
+      bob.advance(
+        distance: simd_length(SIMD2(step.x, step.z)), deltaTime: Float(max(0, frame.time - time)),
+        isAirborne: player.isAirborne)
+    }
+    if frame.settings.reducesMotion { bob = WeaponBob() }
 
     let camera = frame.camera
     let cameraToWorld =
@@ -84,11 +97,13 @@ struct FrameHistory {
       }
     }
     // The weapon is authored in view space. With `previousModel` built from the previous view,
-    // it stays still on screen and its motion vectors show only its own recoil.
+    // it stays still on screen and its motion vectors show only its own recoil and bob.
     let kick = max(0, 1 - snapshot.weapon.secondsSinceShot / 0.12)
     let recoil = simd_float4x4(translation: SIMD3(0, 0.01 * kick, 0.05 * kick))
     for (index, part) in (parts[.weapon] ?? []).enumerated() {
-      add(.weapon(part: index), part, model: cameraToWorld * recoil * part.transform)
+      add(
+        .weapon(part: index), part,
+        model: cameraToWorld * simd_float4x4(translation: bob.offset) * recoil * part.transform)
     }
 
     let step = Step(
@@ -102,6 +117,7 @@ struct FrameHistory {
     viewProjection = current
     epoch = snapshot.epoch
     time = frame.time
+    playerPosition = player.position
     return step
   }
 }
