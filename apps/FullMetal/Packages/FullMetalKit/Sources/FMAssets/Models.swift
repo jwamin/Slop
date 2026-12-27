@@ -176,4 +176,26 @@ enum Models {
     }
     return [.scorch: scorch, .spark: spark]
   }
+
+  /// One broken piece of a walker: a torn armour plate with a bent strut and a live cable end,
+  /// about a hand across and centred on its origin.
+  static func debris() -> [Material: MeshBuilder] {
+    var shell = MeshBuilder()
+    var frame = MeshBuilder()
+    var vent = MeshBuilder()
+    shell.box(
+      center: SIMD3(0, 0.012, 0), half: SIMD3(0.085, 0.022, 0.06), bevel: 0.015,
+      rotation: .roll(0.2))
+    shell.box(
+      center: SIMD3(0.055, -0.012, 0.035), half: SIMD3(0.045, 0.018, 0.035), bevel: 0.01,
+      rotation: .yaw(0.7) * .roll(-0.5))
+    frame.tube(
+      from: SIMD3(-0.1, -0.03, -0.03), to: SIMD3(0.02, -0.01, 0.01), radius: 0.018, sides: 6)
+    frame.tube(
+      from: SIMD3(0.02, -0.01, 0.01), to: SIMD3(0.07, -0.045, -0.06), radius: 0.015,
+      endRadius: 0.006, sides: 6)
+    vent.ellipsoid(
+      center: SIMD3(-0.098, -0.028, -0.03), radii: SIMD3(repeating: 0.022), sides: 8, stacks: 4)
+    return [.enemyShell: shell, .enemyFrame: frame, .enemyVent: vent]
+  }
 }
