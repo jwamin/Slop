@@ -117,11 +117,10 @@ struct CollisionWorld: Sendable {
       let wanted = clampToBounds(start + candidate, radius: body.radius)
       var target = resolve(wanted, feet: position.y, body, airborne)
       if overlap == 0 {
-        // A wall pushes back by about the step at most. Farther means the move went under or
-        // into something whose nearest way out lies elsewhere: refuse rather than jump there.
-        if let found = target,
-          simd_distance(found, wanted) > 2 * simd_length(step) + 0.01
-        {
+        // Pushed back by a wall, a move ends no farther off than it asked to go. Farther means
+        // it went under or into something whose nearest way out lies elsewhere: refuse rather
+        // than jump there.
+        if let found = target, simd_distance(found, start) > simd_length(step) * 1.05 + 0.001 {
           target = nil
         }
       } else if target == nil, self.overlap(at: wanted, feet: position.y, body) < overlap - 1e-5 {

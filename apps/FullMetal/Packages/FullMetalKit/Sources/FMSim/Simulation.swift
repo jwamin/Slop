@@ -162,6 +162,7 @@ public struct Simulation: Simulating, Sendable {
     let free = world.move(from: start, by: .zero, body: .player, airborne: &isAirborne)
     var moved = world.move(
       from: free, by: SIMD2(velocity.x, velocity.z) * dt, body: .player, airborne: &isAirborne)
+    let asked = simd_length(SIMD2(velocity.x, velocity.z))
     var fall = velocity.y
     if isAirborne {
       fall -= Conventions.gravity * dt
@@ -173,9 +174,12 @@ public struct Simulation: Simulating, Sendable {
         isAirborne = false
       }
     }
-    // Keep only the speed actually achieved, so that walls absorb the rest.
-    velocity = SIMD3(
-      (moved.x - free.x) / dt, isAirborne ? fall : 0, (moved.z - free.z) / dt)
+    // Keep only the speed actually achieved, so that walls absorb the rest, and never more
+    // than was asked for, so that a push out of the way does not become momentum.
+    var achieved = SIMD2(moved.x - free.x, moved.z - free.z) / dt
+    let got = simd_length(achieved)
+    if got > asked { achieved *= asked / got }
+    velocity = SIMD3(achieved.x, isAirborne ? fall : 0, achieved.y)
     position = moved
   }
 

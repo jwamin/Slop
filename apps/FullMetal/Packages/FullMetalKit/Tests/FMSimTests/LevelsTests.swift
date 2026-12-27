@@ -337,3 +337,34 @@ func aPlayerBelowDoesNotCallEnemiesFromUpstairs(seed: UInt64) {
   // It is still solid.
   #expect(!world.isVisible(SIMD3(0, 3.9, 2), from: SIMD3(0, 3.9, -2)))
 }
+
+/// Under a flight the way out of too little headroom can lie far to the side. Being pushed
+/// there must not fling anyone.
+@Test(arguments: [2, 2.6, 5] as [Float])
+func sprintingUnderAFlightNeverFlingsThePlayer(width: Float) {
+  let flight = TestLevel.flight(from: SIMD3(0, 1, 6), to: SIMD3(0, 4.8, -0.6), width: width)
+  let sprint = SimulationTunables().sprintSpeed
+  let reach = sprint * Float(Conventions.tickDuration)
+  var random = SeededGenerator(seed: 5)
+  var fastest: Float = 0
+  var farthest: Float = 0
+  for _ in 0..<150 {
+    // From under the high end, or beside it, roughly towards the low end.
+    let start = SIMD3(random.float(in: -4...4), 1, random.float(in: -2...2))
+    var simulation = climber(from: start, yaw: .pi + random.float(in: -1.5...1.5), slabs: [flight])
+    for _ in 0..<60 {
+      let before = simulation.snapshot.player
+      _ = simulation.step(InputFrame(move: SIMD2(0, 1), sprint: true))
+      let after = simulation.snapshot.player
+      // Starts inside the flight are pushed out first; that is no movement of the player's.
+      guard simulation.snapshot.tick > 1, !before.isAirborne else { continue }
+      fastest = max(fastest, simd_length(SIMD2(after.velocity.x, after.velocity.z)))
+      farthest = max(
+        farthest,
+        simd_distance(
+          SIMD2(before.position.x, before.position.z), SIMD2(after.position.x, after.position.z)))
+    }
+  }
+  #expect(fastest <= sprint + 0.001)
+  #expect(farthest <= reach * 1.1)
+}
