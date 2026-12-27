@@ -74,7 +74,8 @@ public struct LevelData: Sendable, Equatable {
   }
 
   /// The ground at `(x, z)` for an actor with its feet at `feet`: the highest of the terrain
-  /// and the walkable slabs no more than a step above the feet. See `Conventions`.
+  /// and the walkable slabs no more than a step above the feet. Rails and other slabs
+  /// narrower than `Slab.narrowestFloor` are not walkable. See `Conventions`.
   ///
   /// This looks at every slab. A caller that asks often can gather the slabs near a point
   /// itself and apply `Slab.support`.

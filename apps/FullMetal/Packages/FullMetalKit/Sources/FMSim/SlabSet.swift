@@ -4,10 +4,6 @@ import simd
 /// The level's slabs, bucketed by the ground they cover, each with what a query needs to turn
 /// it down cheaply.
 struct SlabSet: Sendable {
-  /// Narrower than this in plan, a slab is a rail or a fin: solid, but never stood on, so
-  /// that nothing lands or walks on a handrail. Floors must be at least this wide.
-  static let narrowestFloor: Float = 0.3
-
   /// One slab with its plan and heights worked out once. It answers as `Slab` does.
   struct Prism: Sendable {
     let slab: Slab
@@ -23,8 +19,6 @@ struct SlabSet: Sendable {
     let edgeX: SIMD4<Float>
     let edgeZ: SIMD4<Float>
     let offset: SIMD4<Float>
-    /// Whether actors can stand on it: walkable, and no rail.
-    let isGround: Bool
 
     init(_ slab: Slab) {
       self.slab = slab
@@ -50,16 +44,6 @@ struct SlabSet: Sendable {
         lowest = min(lowest, top)
         highest = max(highest, top)
       }
-      // The width across the narrowest way: for each side, how far the plan reaches from it.
-      var width = Float.greatestFiniteMagnitude
-      for i in 0..<4 {
-        var reach: Float = 0
-        for corner in slab.corners {
-          reach = max(reach, offsets[i] - x[i] * corner.x - z[i] * corner.y)
-        }
-        width = min(width, reach)
-      }
-      isGround = slab.isWalkable && width >= SlabSet.narrowestFloor
       edgeX = x
       edgeZ = z
       offset = offsets
@@ -76,12 +60,12 @@ struct SlabSet: Sendable {
       base + gradient.x * point.x + gradient.y * point.y
     }
 
-    /// See `Slab.support`; rails give none.
+    /// See `Slab.support`.
     func support(_ point: SIMD2<Float>, feet: Float) -> Float? {
       let limit = feet + ActorMetrics.stepHeight
       guard point.x >= low.x - Slab.edgeTolerance, point.x <= high.x + Slab.edgeTolerance,
         point.y >= low.y - Slab.edgeTolerance, point.y <= high.y + Slab.edgeTolerance,
-        lowestTop <= limit, isGround, outside(point) <= Slab.edgeTolerance
+        lowestTop <= limit, slab.isWalkable, outside(point) <= Slab.edgeTolerance
       else { return nil }
       let top = height(point)
       return top <= limit ? top : nil

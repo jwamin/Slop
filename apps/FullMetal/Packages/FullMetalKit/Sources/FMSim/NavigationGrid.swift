@@ -126,7 +126,9 @@ struct NavigationGrid: Sendable {
         let outside = prism.outside(centers[cell])
         guard outside < margin else { return }
         nearSlabs[cell].append(Int32(index))
-        if outside <= Slab.edgeTolerance, prism.isGround { floors[cell].append(Int32(index)) }
+        if outside <= Slab.edgeTolerance, prism.slab.isWalkable {
+          floors[cell].append(Int32(index))
+        }
       }
     }
 

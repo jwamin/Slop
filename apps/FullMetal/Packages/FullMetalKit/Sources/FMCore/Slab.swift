@@ -15,14 +15,18 @@ public struct Slab: Sendable, Equatable {
   public static let edgeTolerance: Float = 0.001
   /// How far the fourth corner may lie from the plane of the other three.
   public static let planarTolerance: Float = 0.005
+  /// The least width in plan, across its narrowest way, of a slab that can be stood on. A
+  /// narrower one is a rail or a fin: solid, but not ground.
+  public static let narrowestFloor: Float = 0.3
 
   /// The corners in plan, as `(x, z)`, counter-clockwise seen from above.
   public let corners: [SIMD2<Float>]
   /// Vertical distance from the top to the underside.
   public let thickness: Float
   public var surface: Surface
-  /// Whether the top is no steeper than `ActorMetrics.maximumWalkableSlope`. Only such a
-  /// slab is ground.
+  /// Whether actors can stand on the top: it is no steeper than
+  /// `ActorMetrics.maximumWalkableSlope` and the slab is at least `narrowestFloor` wide. Only
+  /// such a slab is ground.
   public let isWalkable: Bool
 
   /// Rise of the top per metre along x and z.
@@ -73,7 +77,10 @@ public struct Slab: Sendable, Equatable {
     self.gradient = gradient
     originHeight = points[0].y
     let normalY = 1 / (1 + simd_length_squared(gradient)).squareRoot()
-    isWalkable = normalY >= cos(ActorMetrics.maximumWalkableSlope)
+    isWalkable =
+      normalY >= cos(ActorMetrics.maximumWalkableSlope)
+      // A millimetre of grace, for a floor built exactly that wide far from the origin.
+      && Self.width(of: plan) >= Self.narrowestFloor - Self.edgeTolerance
   }
 
   /// Creates a slab with a level top at height `top`, from its corners in plan as `(x, z)`.
@@ -140,8 +147,8 @@ public struct Slab: Sendable, Equatable {
   // MARK: - Actors
 
   /// The height an actor with its feet at `feet` would stand at on this slab at `(x, z)`,
-  /// or `nil` if the slab is not ground for it: not walkable, not under the point, or more
-  /// than `ActorMetrics.stepHeight` above the feet.
+  /// or `nil` if the slab is not ground for it: not walkable (see `isWalkable`), not under
+  /// the point, or more than `ActorMetrics.stepHeight` above the feet.
   public func support(x: Float, z: Float, feet: Float) -> Float? {
     guard isWalkable, contains(x: x, z: z) else { return nil }
     let top = height(x: x, z: z)
@@ -160,6 +167,21 @@ public struct Slab: Sendable, Equatable {
     guard distance == 0 || distance < radius - 1e-4 else { return false }
     let top = self.height(x: nearest.x, z: nearest.y)
     return top > feet + ActorMetrics.stepHeight && top - thickness < feet + height
+  }
+
+  /// The least distance between two parallel lines that hold the plan between them, one of
+  /// them along a side.
+  private static func width(of plan: [SIMD2<Float>]) -> Float {
+    var width = Float.greatestFiniteMagnitude
+    for i in 0..<4 {
+      let edge = plan[(i + 1) % 4] - plan[i]
+      var reach: Float = 0
+      for corner in plan {
+        reach = max(reach, abs(cross(edge, corner - plan[i])))
+      }
+      width = min(width, reach / simd_length(edge))
+    }
+    return width
   }
 
   private static func cross(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float {

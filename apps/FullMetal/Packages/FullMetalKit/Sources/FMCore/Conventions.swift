@@ -26,6 +26,11 @@
 ///   and the walkable slabs there whose top is at most `ActorMetrics.stepHeight` above
 ///   `feet` (`LevelData.groundHeight(x:z:feet:)`). The terrain counts however high it is.
 ///   Support is judged at the actor's centre only, so its body may overhang an edge.
+/// - A slab is walkable if its top is no steeper than
+///   `ActorMetrics.maximumWalkableSlope` and it is at least `Slab.narrowestFloor` wide in
+///   plan. A narrower slab, a sloped rail say, blocks and stops shots and sight like any
+///   other, but nothing stands, lands or paths on it. Floors, filler strips included, are
+///   therefore built at least that wide.
 ///
 /// Actors and obstacles:
 /// - Actors are vertical cylinders (`ActorMetrics` radius and height).
@@ -44,8 +49,9 @@
 /// - All colliders and all slabs stop shots and sight, from every side.
 /// - On terrain, actors cannot move uphill onto ground steeper than
 ///   `ActorMetrics.maximumWalkableSlope`, nor further into water where
-///   `waterLevel - ground` exceeds `LevelData.maximumWadeDepth`. A slab steeper than that
-///   slope is not ground; builders keep such slabs where nothing can fall onto them.
+///   `waterLevel - ground` exceeds `LevelData.maximumWadeDepth`. A slab that is not walkable
+///   is not ground; builders keep steep ones where nothing can fall onto them, as an actor
+///   would fall through their top until pushed clear.
 /// - Actors stay inside the heightfield, at least their radius from its edges. Every border
 ///   sample lies deeper than `maximumWadeDepth` under water.
 ///
