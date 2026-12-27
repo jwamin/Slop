@@ -4,21 +4,32 @@ import simd
 /// Buckets colliders by the squares of ground their footprints cover, so that a query looks at
 /// those nearby instead of all of them.
 struct ColliderGrid: Sendable {
-  private static let cellSize: Float = 4
-
+  private let cellSize: Float
   private let origin: SIMD2<Float>
   private let columns: Int
   private let rows: Int
   private var cells: [[Int32]]
 
   init(colliders: [Collider], origin: SIMD2<Float>, size: SIMD2<Float>) {
-    self.origin = origin
-    columns = max(Int((size.x / Self.cellSize).rounded(.up)), 1)
-    rows = max(Int((size.y / Self.cellSize).rounded(.up)), 1)
-    cells = [[Int32]](repeating: [], count: columns * rows)
-    for (index, collider) in colliders.enumerated() {
+    let bounds = colliders.map { collider in
       let (center, reach) = Self.footprint(of: collider)
-      let (low, high) = span(center - reach, center + reach)
+      return (center - reach, center + reach)
+    }
+    self.init(bounds: bounds, origin: origin, size: size, cellSize: 4)
+  }
+
+  /// Buckets anything by the corners of the rectangle it covers.
+  init(
+    bounds: [(SIMD2<Float>, SIMD2<Float>)], origin: SIMD2<Float>, size: SIMD2<Float>,
+    cellSize: Float
+  ) {
+    self.cellSize = cellSize
+    self.origin = origin
+    columns = max(Int((size.x / cellSize).rounded(.up)), 1)
+    rows = max(Int((size.y / cellSize).rounded(.up)), 1)
+    cells = [[Int32]](repeating: [], count: columns * rows)
+    for (index, rectangle) in bounds.enumerated() {
+      let (low, high) = span(rectangle.0, rectangle.1)
       for row in low.y...high.y {
         for column in low.x...high.x {
           cells[row * columns + column].append(Int32(index))
@@ -38,13 +49,19 @@ struct ColliderGrid: Sendable {
   }
 
   private func cell(_ point: SIMD2<Float>) -> SIMD2<Int> {
-    let scaled = (point - origin) / Self.cellSize
+    let scaled = (point - origin) / cellSize
     return SIMD2(
       Int(min(max(scaled.x, 0), Float(columns - 1))), Int(min(max(scaled.y, 0), Float(rows - 1))))
   }
 
   private func span(_ low: SIMD2<Float>, _ high: SIMD2<Float>) -> (SIMD2<Int>, SIMD2<Int>) {
     (cell(low), cell(high))
+  }
+
+  /// Everything that covers the square holding `point`.
+  func cellContents(at point: SIMD2<Float>) -> [Int32] {
+    let at = cell(point)
+    return cells[at.y * columns + at.x]
   }
 
   /// The colliders that may reach within `margin` of `point`, in their original order.
@@ -83,10 +100,10 @@ struct ColliderGrid: Sendable {
         // The outer rows also hold whatever lies beyond the grid.
         let low =
           row == 0
-          ? -Float.greatestFiniteMagnitude : origin.y + Float(row) * Self.cellSize - margin
+          ? -Float.greatestFiniteMagnitude : origin.y + Float(row) * cellSize - margin
         let high =
           row == rows - 1
-          ? .greatestFiniteMagnitude : origin.y + Float(row + 1) * Self.cellSize + margin
+          ? .greatestFiniteMagnitude : origin.y + Float(row + 1) * cellSize + margin
         let a = (low - start.y) / along.y
         let b = (high - start.y) / along.y
         from = max(from, min(a, b))
