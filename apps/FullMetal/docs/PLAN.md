@@ -316,7 +316,7 @@ For T9 (needs hardware):
 - Check the scaler's colour, depth and motion texture usage requirements on iOS.
 - Whether a MacBook trackpad appears as a `GCMouse`; mouse Y direction; controllers under the Mac sandbox; iPad pointer lock.
 
-## 7. Round 2: playtest notes (awaiting approval)
+## 7. Round 2: playtest notes (approved)
 
 Asked for: weapon bob; game colours in CMYK where possible; a space-bending distortion when a robot's power cell explodes; access to the upper floors and roof.
 
@@ -345,4 +345,4 @@ Tasks: T10 contracts, then T11 sim, T12 building and T13 bob and explosions in p
 
 Load budget: `Simulation.init` at most 220 ms Release and 6.5 s Debug (now 135 ms and 4.3 s).
 
-Open questions (defaults in brackets): CMYK for palette only, final filter only, or both [both]; robots follow upstairs [yes]; drop off roof and balconies through rail gaps, no fall damage [yes].
+Decided by the user: CMYK applies to both the palette and a final filter, and "it should pop" (keep the picture vivid; use the most saturated ink colours and contrast, not a flat RGB to CMYK round trip). Robots follow the player upstairs. The player can drop off balconies and the roof through rail gaps, with no fall damage.
