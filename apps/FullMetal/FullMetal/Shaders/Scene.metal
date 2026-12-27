@@ -52,7 +52,7 @@ static float3 fmSandColor(float3 position, float3 normal, FMMaterial material,
   // Under water every sandy material meets in one colour, so their borders do not show,
   // and it darkens evenly with depth.
   float sunk = smoothstep(0.15, 0.42, -above + patches * 0.08);
-  float3 base = mix(material.baseColor.rgb, float3(0.55, 0.43, 0.27), sunk);
+  float3 base = mix(material.baseColor.rgb, fmInkSunkSand, sunk);
   base *= 1.0 - 0.4 * smoothstep(0.5, 2.0, -above);
   float3 albedo = base * float3(0.93, 0.87, 0.78) * (1.0 + patches * 0.4 + grain * 0.35);
 
@@ -138,12 +138,12 @@ static float3 fmSurfaceColor(FMSceneVaryings in, FMMaterial material, bool front
   // Above 1 the highlight is an overload, which has no hit flash in it.
   float overload = saturate(in.highlight - 1.0);
   float flash = in.highlight > 1.0 ? 0.0 : saturate(in.highlight);
-  color = mix(color, float3(4.0, 3.5, 3.0), flash * 0.6);
+  color = mix(color, fmInkHitFlash * 4.0, flash * 0.6);
   // A power cell about to blow: hot gold where it faces the eye, electric blue at the edges.
   if (overload > 0.0) {
     float facing = saturate(dot(normal, normalize(frame.cameraPosition - in.worldPosition)));
-    float3 hot = mix(float3(4.5, 0.8, 0.02) * (0.3 + 1.4 * pow(facing, 4.0)),
-                     float3(0.05, 1.6, 7.0), pow(1.0 - facing, 3.0));
+    float3 hot = mix(fmInkOverloadGold * 4.5 * (0.3 + 1.4 * pow(facing, 4.0)),
+                     fmInkOverloadBlue * 3.0, smoothstep(0.08, 0.6, 1.0 - facing));
     // Squared, so that the first of a glow this bright does not show as a jump.
     color = mix(color, hot, overload * overload);
   }

@@ -137,7 +137,8 @@ enum UpperFloors {
       segments: 24, sides: 6)
     if litBays.contains(offset) {
       scene.light(
-        Layout.ring(angle, 71, top + 2.7), SIMD3(1, 0.86, 0.66), radius: 12, intensity: 9)
+        Layout.ring(angle, 71, top + 2.7), InkColor(c: 0, m: 6, y: 22, k: 0).linear, radius: 12,
+        intensity: 9)
     }
     // Nothing stands where the stairs let out.
     guard abs(offset) > 2 else { return }

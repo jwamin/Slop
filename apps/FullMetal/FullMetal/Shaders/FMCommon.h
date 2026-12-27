@@ -7,6 +7,15 @@
 
 using namespace metal;
 
+// The game's colours that the shaders hold, in linear sRGB as FMCore's `InkColor` converts
+// the inks in each comment (C M Y K, percent). `InkShaderTests` checks every one.
+constant float3 fmInkSunkSand = float3(0.5429, 0.3769, 0.1710);      // ink 16 28 56 6
+constant float3 fmInkShockRim = float3(0.1323, 0.4687, 0.7007);      // ink 55 8 0 0
+constant float3 fmInkFireball = float3(0.9087, 0.4769, 0.0762);      // ink 0 28 82 0
+constant float3 fmInkHitFlash = float3(1.0000, 0.8755, 0.7270);      // ink 0 5 10 0
+constant float3 fmInkOverloadGold = float3(0.7965, 0.1923, 0.0243);  // ink 0 60 100 0
+constant float3 fmInkOverloadBlue = float3(0.0000, 0.1202, 0.3544);  // ink 100 55 0 0
+
 // The scene passes' colour attachments.
 struct FMSceneOutput {
   float4 color [[color(0)]];

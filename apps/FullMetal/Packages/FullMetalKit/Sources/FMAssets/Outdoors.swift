@@ -174,7 +174,9 @@ enum Outdoors {
         scene.pillar(.steel, base: base, radius: 0.16, height: 5.5, surface: .metal)
         scene[.lamp].torus(
           center: base + SIMD3(0, 5.6, 0), radius: 0.45, thickness: 0.06, segments: 20, sides: 6)
-        scene.light(base + SIMD3(0, 5.3, 0), SIMD3(0.6, 0.82, 1), radius: 10, intensity: 5)
+        scene.light(
+          base + SIMD3(0, 5.3, 0), InkColor(c: 19, m: 0, y: 0, k: 0).linear, radius: 10,
+          intensity: 5)
       }
     }
   }

@@ -34,6 +34,8 @@ struct Explosions {
   /// Seconds before the blast in which the cell glows.
   static let overloadDuration: Float = 0.1
 
+  private static let lightColor = InkColor(c: 0, m: 22, y: 64, k: 0).linear
+
   /// Oldest first.
   private var blasts: [Blast] = []
   /// Feet of the enemies that were dying in the previous frame.
@@ -83,7 +85,7 @@ struct Explosions {
       let left = 1 - Float(time - blast.start) / Self.lightDuration
       guard left > 0, left <= 1 else { return nil }
       return FMPointLight(
-        position: blast.center, color: SIMD3(1, 0.62, 0.28), radius: 9,
+        position: blast.center, color: Self.lightColor, radius: 9,
         intensity: intensity * left * left)
     }
   }

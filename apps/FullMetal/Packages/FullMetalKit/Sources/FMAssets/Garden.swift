@@ -177,7 +177,7 @@ enum Garden {
     scene[.lamp].ellipsoid(center: heart, radii: SIMD3(repeating: 0.7), sides: 20, stacks: 14)
     scene[.frame].tube(
       from: base + SIMD3(0, 2.2, 0), to: heart, radius: 0.16, endRadius: 0.07, sides: 10)
-    scene.light(heart, SIMD3(0.55, 0.85, 1), radius: 14, intensity: 14)
+    scene.light(heart, InkColor(c: 22, m: 0, y: 0, k: 0).linear, radius: 14, intensity: 14)
   }
 
   /// A round room of glass under a floating disc.
@@ -225,7 +225,9 @@ enum Garden {
       .timber, base: base, radius: 1.3, height: 0.48, surface: .stone, sides: 24)
     scene.pillar(
       .shell, base: base, radius: 0.28, height: height + 0.1, surface: .stone, sides: 12)
-    scene.light(base + SIMD3(0, height - 0.4, 0), SIMD3(1, 0.86, 0.66), radius: 10, intensity: 8)
+    scene.light(
+      base + SIMD3(0, height - 0.4, 0), InkColor(c: 0, m: 6, y: 22, k: 0).linear, radius: 10,
+      intensity: 8)
   }
 
   /// Fruit trees in curved rows, in every other eighth of the garden.
