@@ -52,7 +52,7 @@ private func distanceFromInks(_ srgb: SIMD3<Float>) -> Float {
   private static let table = InkTable()
 
   private func look(up srgb: SIMD3<Float>) -> SIMD3<Float> {
-    InkGamut.encoded(Self.table.color(at: srgb))
+    Self.table.color(at: srgb)
   }
 
   /// Solids, overprints and the mixtures the game is made of.
@@ -117,6 +117,8 @@ private func distanceFromInks(_ srgb: SIMD3<Float>) -> Float {
     let floors: [(SIMD3<Float>, Float)] = [
       (SIMD3(1, 0, 0), 0.6), (SIMD3(0, 1, 0), 0.35), (SIMD3(0, 0, 1), 0.35),
       (SIMD3(1, 1, 0), 0.65),
+      // The brightest cyans and magentas are far lighter than the solid inks.
+      (SIMD3(0, 1, 1), 0.2), (SIMD3(1, 0, 1), 0.25),
     ]
     for (primary, floor) in floors {
       let output = look(up: primary)
@@ -139,14 +141,23 @@ private func distanceFromInks(_ srgb: SIMD3<Float>) -> Float {
 
   @Test func neighbouringColorsStayNeighbours() {
     // Ramps through the edge of the range, one 8-bit step at a time: no banding jumps.
-    for end in [SIMD3<Float>(1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, 0, 1), SIMD3(1, 0, 1)] {
-      var previous = look(up: SIMD3(repeating: 0.5))
-      for step in 1...255 {
-        let input = simd_mix(SIMD3(repeating: 0.5), end, SIMD3(repeating: Float(step) / 255))
-        let output = look(up: input)
-        let jump = simd_reduce_max(simd_abs(output - previous)) * 255
-        #expect(jump < 4, "\(input * 255): \(jump)")
-        previous = output
+    let grey = SIMD3<Float>(repeating: 0.5)
+    let ends: [SIMD3<Float>] = [
+      SIMD3(1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, 0, 1), SIMD3(1, 0, 1), SIMD3(0, 1, 1),
+      SIMD3(1, 1, 0),
+    ]
+    for start in [grey, .zero] {
+      for end in ends {
+        var previous = look(up: start)
+        var worst = (jump: Float(0), input: start)
+        for step in 1...255 {
+          let input = simd_mix(start, end, SIMD3(repeating: Float(step) / 255))
+          let output = look(up: input)
+          let jump = simd_reduce_max(simd_abs(output - previous)) * 255
+          if jump > worst.jump { worst = (jump, input) }
+          previous = output
+        }
+        #expect(worst.jump < 4, "\(start) to \(end) at \(worst.input * 255): \(worst.jump)")
       }
     }
   }

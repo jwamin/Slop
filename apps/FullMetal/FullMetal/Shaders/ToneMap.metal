@@ -111,6 +111,11 @@ static float3 fmEncodeSRGB(float3 linear) {
   return select(1.055 * pow(linear, 1.0 / 2.4) - 0.055, linear * 12.92, linear <= 0.0031308);
 }
 
+// sRGB's transfer curve, removed.
+static float3 fmDecodeSRGB(float3 srgb) {
+  return select(pow((srgb + 0.055) / 1.055, 2.4), srgb / 12.92, srgb <= 0.04045);
+}
+
 // A livelier picture: more colour and more contrast, on the encoded values. Greys stay grey.
 static float3 fmVivid(float3 color) {
   constexpr float saturation = 1.18;
@@ -163,5 +168,5 @@ fragment float4 fmToneMapFragment(
   // The first and last entries are at the centres of the first and last texels.
   float size = inks.get_width();
   float3 entry = (graded * (size - 1.0) + 0.5) / size;
-  return float4(inks.sample(linearSampler, entry).rgb, 1.0);
+  return float4(fmDecodeSRGB(inks.sample(linearSampler, entry).rgb), 1.0);
 }

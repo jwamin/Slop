@@ -4,11 +4,13 @@ import simd
 /// A cube of colours that brings any sRGB colour into the ink range: what the renderer's last
 /// pass looks every pixel up in.
 ///
-/// It is indexed by sRGB with its transfer curve applied, red fastest, and holds linear colour.
+/// It is indexed by sRGB with its transfer curve applied, red fastest, and holds colours with the
+/// curve applied too: interpolating linear colour would turn an even ramp into jumps where a
+/// channel nears zero.
 public struct InkTable: Sendable {
   /// Entries along each side.
   public let size: Int
-  /// `size³` linear colours with alpha 1.
+  /// `size³` colours with alpha 1.
   public let entries: [SIMD4<Float16>]
 
   public init(gamut: InkGamut = InkGamut(), size: Int = 33) {
@@ -21,7 +23,7 @@ public struct InkTable: Sendable {
         for green in 0..<size {
           for red in 0..<size {
             let input = SIMD3(Float(red), Float(green), Float(blue)) / Float(size - 1)
-            let color = InkGamut.linear(gamut.mapped(input))
+            let color = gamut.mapped(input)
             buffer[(blue * size + green) * size + red] = SIMD4(
               Float16(color.x), Float16(color.y), Float16(color.z), 1)
           }
@@ -31,7 +33,7 @@ public struct InkTable: Sendable {
     self.entries = entries
   }
 
-  /// The linear colour for `srgb`, interpolated as the GPU's sampler does.
+  /// The colour for `srgb`, interpolated as the GPU's sampler does.
   public func color(at srgb: SIMD3<Float>) -> SIMD3<Float> {
     let position = simd_clamp(srgb, .zero, .one) * Float(size - 1)
     let low = SIMD3<Int>(position, rounding: .down)
