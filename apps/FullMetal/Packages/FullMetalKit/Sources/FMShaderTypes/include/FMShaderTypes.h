@@ -20,6 +20,7 @@ enum {
   FMBufferIndexTerrain = 6,      // FMTerrainParameters
   FMBufferIndexHeights = 7,      // float[], row-major, see FMTerrainParameters
   FMBufferIndexPass = 8,         // free for data private to one pass
+  FMBufferIndexShockwaves = 9,   // FMShockwaveList
 };
 
 // Texture argument-table indices.
@@ -40,6 +41,7 @@ enum {
 
 #define FM_MAX_WAVES 4
 #define FM_MAX_POINT_LIGHTS 64
+#define FM_MAX_SHOCKWAVES 8
 
 typedef struct {
   simd_float3 position;
@@ -60,7 +62,7 @@ typedef struct {
   simd_float4x4 previousModel;  // model matrix of the previously rendered frame
   simd_float3x3 normalMatrix;
   unsigned int materialIndex;
-  float highlight;  // 0...1 hit flash
+  float highlight;  // 0...1 hit flash; above 1, power cell overload by highlight - 1
 } FMInstanceUniforms;
 
 typedef struct {
@@ -69,6 +71,19 @@ typedef struct {
   float radius;  // metres; no light beyond it
   float intensity;
 } FMPointLight;
+
+// The front of one explosion's blast: a spherical shell that bends the picture behind it.
+typedef struct {
+  simd_float3 center;  // world
+  float radius;        // metres, of the shell now
+  float width;         // metres, thickness of the band that distorts
+  float strength;      // 0 (none) ... 1, already faded for age
+} FMShockwave;
+
+typedef struct {
+  FMShockwave waves[FM_MAX_SHOCKWAVES];
+  unsigned int count;  // entries of `waves` in use
+} FMShockwaveList;
 
 typedef struct {
   simd_float3 sunDirection;  // unit vector from the scene towards the sun
@@ -149,6 +164,8 @@ FM_CHECK_SIZE(FMVertex, 48);
 FM_CHECK_SIZE(FMMaterial, 48);
 FM_CHECK_SIZE(FMInstanceUniforms, 192);
 FM_CHECK_SIZE(FMPointLight, 48);
+FM_CHECK_SIZE(FMShockwave, 32);
+FM_CHECK_SIZE(FMShockwaveList, 272);
 FM_CHECK_SIZE(FMSkyParameters, 96);
 FM_CHECK_SIZE(FMWave, 24);
 FM_CHECK_SIZE(FMWaterParameters, 176);
