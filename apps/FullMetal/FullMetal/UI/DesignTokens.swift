@@ -1,14 +1,15 @@
+import FMCore
 import SwiftUI
 
 /// The design system's values. See `DESIGN.md`. Views use these and nothing else.
 nonisolated enum Palette {
-  static let navy = Swatch(0x14213D)
-  static let cream = Swatch(0xFFF4DC)
-  static let sunny = Swatch(0xFFC629)
-  static let tomato = Swatch(0xFF6B52)
-  static let electric = Swatch(0x1F4FD8)
-  static let mint = Swatch(0x7FE0B8)
-  static let tangerine = Swatch(0xFF8A1F)
+  static let navy = Swatch(InkColor(c: 100, m: 90, y: 30, k: 55))
+  static let cream = Swatch(InkColor(c: 0, m: 3, y: 18, k: 0))
+  static let sunny = Swatch(InkColor(c: 0, m: 16, y: 100, k: 0))
+  static let tomato = Swatch(InkColor(c: 0, m: 80, y: 80, k: 0))
+  static let electric = Swatch(InkColor(c: 90, m: 40, y: 0, k: 0))
+  static let mint = Swatch(InkColor(c: 52, m: 0, y: 40, k: 0))
+  static let tangerine = Swatch(InkColor(c: 0, m: 55, y: 100, k: 0))
 }
 
 /// An sRGB colour that keeps its components, so contrast can be tested.
@@ -17,6 +18,14 @@ nonisolated struct Swatch: Equatable {
   let green: Double
   let blue: Double
 
+  init(_ ink: InkColor) {
+    let srgb = ink.srgb
+    red = Double(srgb.x)
+    green = Double(srgb.y)
+    blue = Double(srgb.z)
+  }
+
+  /// A colour from outside the palette, for backdrops and greys in tests.
   init(_ hex: UInt32) {
     red = Double((hex >> 16) & 0xFF) / 255
     green = Double((hex >> 8) & 0xFF) / 255

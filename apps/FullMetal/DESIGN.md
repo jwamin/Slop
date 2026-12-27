@@ -6,20 +6,36 @@ same in light and dark mode, because the interface sits on the game world.
 
 ## Colour
 
-| Token | Hex | Use |
-|---|---|---|
-| `navy` | #14213D | All text on light blocks, outlines, shadows, pause scrim |
-| `cream` | #FFF4DC | Default block, crosshair |
-| `sunny` | #FFC629 | Selected button, Paused, reloading, ring of the mark |
-| `tomato` | #FF6B52 | Danger: low health, lost, damage arrow, hit marker |
-| `electric` | #1F4FD8 | Sky, meters, icon background, accent colour |
-| `mint` | #7FE0B8 | Good: won, device requirement met |
-| `tangerine` | #FF8A1F | Sun |
+Every colour in the game is a mixture of process inks (CMYK, percent), seen through the system's
+Generic CMYK profile, relative colorimetric, so paper is white. Author colours with FMCore's
+`InkColor`; never write an RGB value, and never get inks by converting an RGB colour (that
+round trip dulls it: pure red comes back as 220, 76, 48, where solid magenta and yellow give
+216, 35, 42). The files and framebuffers are sRGB; the hex below is the converted result.
+
+| Token | C M Y K | sRGB | Use |
+|---|---|---|---|
+| `navy` | 100 90 30 55 | #0D142C | All text on light blocks, outlines, shadows, pause scrim |
+| `cream` | 0 3 18 0 | #FFF4D1 | Default block, crosshair |
+| `sunny` | 0 16 100 0 | #FBCE20 | Selected button, Paused, reloading, ring of the mark |
+| `tomato` | 0 80 80 0 | #E05541 | Danger: low health, lost, damage arrow, hit marker |
+| `electric` | 90 40 0 0 | #0076B0 | Sky, meters, icon background, accent colour |
+| `mint` | 52 0 40 0 | #76C1A1 | Good: won, device requirement met |
+| `tangerine` | 0 55 100 0 | #E9822C | Sun |
 
 Text is `navy` on cream, sunny, tomato, mint or tangerine (all at least 4.5:1, tested). Meters are
-`electric`. A disabled button keeps full contrast and shows a lock and no shadow. Never put
-text straight on the world or on the island backdrop; give it a block. Colour is never the only
-signal: pair it with a word, symbol or shape.
+`electric` (at least 3:1 on cream, tested). A disabled button keeps full contrast and shows a lock
+and no shadow. Never put text straight on the world or on the island backdrop; give it a block.
+Colour is never the only signal: pair it with a word, symbol or shape.
+
+### The world
+
+- Materials (`FMAssets/Materials.swift`), sky, water and lights are `InkColor`s; a glow or light
+  is an ink times a brightness. Shader colour constants are at the top of `FMCommon.h`, each with
+  its inks, and a test checks them.
+- The last pass grades the picture (saturation 1.18, contrast 0.22, in `ToneMap.metal`) and then
+  looks each pixel up in `InkTable`: a colour the inks can show is unchanged; any other becomes
+  the nearest ink colour of the same hue. So bright neons (cyan glows above all) show deeper.
+- The interface is drawn over the game with ink colours directly and skips the table.
 
 ## Type, space, shape, motion
 

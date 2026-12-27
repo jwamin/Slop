@@ -168,4 +168,8 @@ struct OverlayLogicTests {
       #expect(Palette.navy.contrast(with: fill) >= 4.5)
     }
   }
+
+  @Test func metersStandOutFromTheirBlock() {
+    #expect(Palette.electric.contrast(with: Palette.cream) >= 3)
+  }
 }
