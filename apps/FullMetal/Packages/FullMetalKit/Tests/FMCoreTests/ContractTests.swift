@@ -228,6 +228,7 @@ struct RoundTwoContractTests {
   @Test func defaultsKeepRoundOneBehaviour() {
     #expect(!RenderSettings().reducesMotion)
     #expect(!PlayerState().isAirborne)
+    #expect(Conventions.enemyDyingDuration == 1)
     let terrain = Heightfield(
       origin: .zero, cellSize: 1, columns: 2, rows: 2, heights: [0, 0, 0, 0])
     #expect(

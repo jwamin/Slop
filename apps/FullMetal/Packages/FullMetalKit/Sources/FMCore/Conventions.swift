@@ -90,6 +90,11 @@ public enum Conventions {
 
   /// Downward acceleration of anything falling, in metres per second squared.
   public static let gravity: Float = 9.81
+
+  /// Seconds a destroyed enemy stays in the snapshot before its power cell explodes. The
+  /// simulation keeps it this long, so that presentation can time the overload by
+  /// `EnemyState.activityTime`.
+  public static let enemyDyingDuration: Float = 1
 }
 
 /// Sizes that the simulation's collision and the generated models must agree on.
