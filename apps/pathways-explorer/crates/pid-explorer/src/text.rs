@@ -1,0 +1,127 @@
+//! Wording of the inspector, level and game pages.
+use pid_data::{
+    maps::{Feature, SIZE},
+    Game,
+};
+use std::{collections::BTreeMap, fmt::Write};
+
+fn name(list: &[String], id: u16) -> String {
+    match list.get(id as usize) {
+        Some(n) if !n.is_empty() => n.clone(),
+        _ => format!("unnamed type {id}"),
+    }
+}
+
+pub fn square_name(feature: Feature) -> String {
+    match feature {
+        Feature::Wall => "wall".into(),
+        Feature::Floor => "open floor".into(),
+        Feature::Door => "door".into(),
+        Feature::Ladder => "ladder".into(),
+        Feature::Mark => "marked square, meaning not identified".into(),
+        Feature::Pillar => "pillar".into(),
+        Feature::Body => "where someone lies dead".into(),
+        Feature::SaveRune => "save rune".into(),
+        Feature::Hidden(n) => format!("square type {n}, not shown on the game's map"),
+    }
+}
+
+pub fn square(g: &Game, level: usize, x: usize, y: usize) -> String {
+    let start = &g.start.levels[level];
+    let mut s = format!(
+        "Square {x}, {y}\n{}\n",
+        square_name(g.maps[level].feature(x, y))
+    );
+    for m in start.monsters.iter().filter(|m| (m.x, m.y) == (x, y)) {
+        let _ = write!(s, "\n{}: {} hp", name(&g.monster_names, m.kind), m.hp);
+        if let Some(t) = g.tables.monsters.get(m.kind as usize) {
+            let _ = write!(s, ", hits for {}–{}", t.damage_min, t.damage_max);
+        }
+    }
+    for pile in start.piles.iter().filter(|p| (p.x, p.y) == (x, y)) {
+        s.push_str("\n\nItems:");
+        for item in &pile.items {
+            let indent = "    ".repeat(item.depth as usize + 1);
+            let _ = write!(s, "\n{indent}{}", name(&g.item_names, item.kind));
+            if matches!(item.kind, 51..=60) {
+                let _ = write!(s, " ({} rounds)", item.value);
+            }
+        }
+    }
+    for body in g.maps[level].bodies.iter().filter(|b| (b.x, b.y) == (x, y)) {
+        let Some(c) = g.talk.get(&body.code) else {
+            continue;
+        };
+        let _ = write!(s, "\n\nSomeone to talk to ({})", c.group);
+        if !c.topics.is_empty() {
+            let _ = write!(s, "\nReacts to: {}", c.topics.join(", "));
+        }
+        for line in &c.lines {
+            let _ = write!(s, "\n\n“{}”", line.replace('\r', " "));
+        }
+    }
+    s
+}
+
+pub fn level(g: &Game, level: usize) -> String {
+    let (map, start) = (&g.maps[level], &g.start.levels[level]);
+    let hp: u32 = start.monsters.iter().map(|m| m.hp as u32).sum();
+    let mut s = format!("{}\n\n{} monsters, {hp} hp", map.name, start.monsters.len());
+    let mut count = BTreeMap::new();
+    for m in &start.monsters {
+        *count.entry(name(&g.monster_names, m.kind)).or_insert(0) += 1;
+    }
+    for (n, c) in count {
+        let _ = write!(s, "\n    {c} × {n}");
+    }
+    s.push_str("\n\nNew monsters, chance per step:");
+    if map.spawns.is_empty() {
+        s.push_str(" none listed");
+    }
+    for spawn in &map.spawns {
+        let _ = write!(
+            s,
+            "\n    {:.1}% {}",
+            spawn.weight as f32 * 100.0 / 256.0,
+            name(&g.monster_names, spawn.monster)
+        );
+    }
+    let mut items = BTreeMap::new();
+    for item in start.piles.iter().flat_map(|p| &p.items) {
+        *items.entry(name(&g.item_names, item.kind)).or_insert(0) += 1;
+    }
+    s.push_str("\n\nItems in floor piles:");
+    for (n, c) in items {
+        let _ = write!(s, "\n    {c} × {n}");
+    }
+    if !start.unlinked.is_empty() {
+        let _ = write!(
+            s,
+            "\n\n{} item records are in use but not in any floor pile. What holds them is unknown.",
+            start.unlinked.len()
+        );
+    }
+    let saves = (0..SIZE * SIZE)
+        .filter(|i| map.feature(i % SIZE, i / SIZE) == Feature::SaveRune)
+        .count();
+    let _ = write!(s, "\n\nSave runes: {saves}");
+    let _ = write!(s, "\nBodies to talk to: {}", map.bodies.len());
+    s
+}
+
+pub fn game(g: &Game) -> String {
+    let monsters: Vec<_> = g.start.levels.iter().flat_map(|l| &l.monsters).collect();
+    let hp: u32 = monsters.iter().map(|m| m.hp as u32).sum();
+    let ammo = g.ammo_damage();
+    format!(
+        "Whole game\n\nYou start with {} of {} health.\n\n{} monsters placed at the start, {hp} hp.\n\
+         Ammunition in floor piles: {ammo} damage ({:.0}% of that).\n\n\
+         Assumes every round hits, at base damage before your skill adjustment. \
+         Leaves out crystals (they recharge), the knife, monsters that appear later, \
+         and items not in a floor pile. You do not have to kill everything.",
+        g.start.health,
+        g.start.max_health,
+        monsters.len(),
+        ammo as f32 * 100.0 / hp as f32,
+    )
+}
