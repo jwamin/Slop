@@ -10,8 +10,8 @@ final class GameSession {
   static let maximumStepsPerFrame = 5
   /// Seconds the end screen ignores choices, so that play input cannot dismiss it.
   static let endInputDelay = 0.5
-  /// Ticks of play still shown once a match is over and no enemy is left dying, so that the
-  /// last blast is seen before the end screen covers it.
+  /// Ticks of play still shown once a match is over, no enemy is left dying and the player is
+  /// on the ground, so that the last blast is seen before the end screen covers it.
   static let endScreenDelayTicks = 60
   /// How long sound keeps playing after a match, so that the closing sounds are heard.
   static let endAudioTail = Duration.seconds(1.5)
@@ -229,9 +229,10 @@ final class GameSession {
 
   /// Counts one tick of a decided match. Pausing stops the ticks, and so the wait.
   private func isEndScreenDue() -> Bool {
-    guard !simulation.snapshot.enemies.contains(where: { $0.activity == .dying }) else {
-      return false
-    }
+    let snapshot = simulation.snapshot
+    guard !snapshot.player.isAirborne,
+      !snapshot.enemies.contains(where: { $0.activity == .dying })
+    else { return false }
     ticksSinceLastBlast += 1
     return ticksSinceLastBlast > Self.endScreenDelayTicks
   }

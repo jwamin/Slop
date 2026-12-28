@@ -14,6 +14,7 @@ private struct StubSimulation: Simulating {
     snapshot.tick += 1
     log.inputs.append(input)
     snapshot.enemies = log.enemies
+    snapshot.player.isAirborne = log.isAirborne
     let events = log.events
     log.events = []
     return events
@@ -30,6 +31,7 @@ private final class StubLog {
   var events: [GameEvent] = []
   var seeds: [UInt64] = []
   var enemies: [EnemyState] = []
+  var isAirborne = false
 }
 
 @MainActor
@@ -375,6 +377,29 @@ struct GameSessionTests {
     rig.run(frames: 200)
     #expect(rig.log.inputs.count == ticks)
     #expect(rig.screen == .ended(won: won))
+  }
+
+  @Test(arguments: [true, false])
+  func theEndScreenWaitsForThePlayerToLand(won: Bool) {
+    let rig = Rig()
+    rig.start()
+    rig.log.isAirborne = true
+    rig.decide(won: won)
+    rig.run(frames: 200)
+    #expect(rig.screen == .playing)
+    // The fall can be paused like any other part of the wait.
+    rig.run(InputFrame(pause: true))
+    rig.run(frames: 200)
+    #expect(rig.screen == .paused)
+    rig.run(InputFrame(pause: true))
+    rig.log.isAirborne = false
+    rig.run(frames: GameSession.endScreenDelayTicks - 2)
+    #expect(rig.screen == .playing)
+    rig.run(frames: 4)
+    #expect(rig.screen == .ended(won: won))
+    let ticks = rig.log.inputs.count
+    rig.run(frames: 200)
+    #expect(rig.log.inputs.count == ticks)
   }
 
   @Test(arguments: [true, false])
