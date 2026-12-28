@@ -8,9 +8,10 @@ Stairs in each atrium lead to two upper floors and the roof, with bridges across
 appear on every floor and follow you up and down the stairs. You can drop off a balcony or the roof
 through the gaps in the rails, without taking damage; enemies do not.
 
-A destroyed robot's power cell overloads for a second, then explodes, bending the view around it.
-The last one of a match is shown before the end screen. The system's Reduce Motion setting turns
-off that distortion and the weapon's sway while walking.
+A destroyed robot stands for a second, its power cell glows as it overloads in the last tenth of
+it, and then it explodes, bending the view around it. The last one of a match is shown before the
+end screen. The system's Reduce Motion setting turns off that distortion and the weapon's sway
+while walking.
 
 Needs Xcode 27.1 and OS 27. Playing needs a game controller, or a keyboard and mouse. The
 Simulator and devices without Metal 4 only show an "unsupported" screen.
