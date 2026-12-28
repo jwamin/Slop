@@ -346,3 +346,23 @@ Tasks: T10 contracts, then T11 sim, T12 building and T13 bob and explosions in p
 Load budget: `Simulation.init` at most 220 ms Release and 6.5 s Debug (now 135 ms and 4.3 s).
 
 Decided by the user: CMYK applies to both the palette and a final filter, and "it should pop" (keep the picture vivid; use the most saturated ink colours and contrast, not a flat RGB to CMYK round trip). Robots follow the player upstairs. The player can drop off balconies and the roof through rail gaps, with no fall damage.
+
+### Round 2 notes (2026-12-28, all merged into `fullmetal/initial`)
+
+Done: stairs, upper floors, roof and drops; robots follow upstairs; weapon bob; blast distortion and debris; ink palette plus ink-range filter; Reduce Motion; the end screen waits for the last blast and for a falling player.
+
+Verified on the merged tree: package tests, Mac tests (unsandboxed, ad-hoc signed), iOS build, lint, team check. Not verified: manual play of this build, anything on an iOS device, live frame pacing upstairs and during blasts.
+
+For the user to decide after playing
+- Blast distortion strength (heavy colour fringing, bends glazing).
+- Upstairs and on the roof, spawns are always in view.
+- The menu blue is now cyan-blue (ink 90 40 0 0); `100 55 0 0` is the closest alternative.
+
+Minor, open
+- Some debris pieces (about 0.3%) snap up onto a stair or deck by up to 0.32 m.
+- Debris passes through rails, glass and walls.
+- The end screen's wait for landing has no upper limit.
+- `Conventions.swift` comment on post-match stepping does not mention the landing wait.
+- Robots route over steps up to 0.30 m; the player climbs 0.35 m.
+
+Next, asked about, not yet approved: Apple TV 4K (3rd generation, A15) support. It needs tvOS in the package and target, a layered icon, audio and Menu button handling, and the Apple TV on tvOS 27. The M3 ray tracing path needs Apple9, so this device would need a fallback lighting path.
