@@ -18,6 +18,7 @@ My AI vibe-coded projects in one repo. Each lives in `apps/<name>/` with its own
 | [KaraOkay](apps/KaraOkay) | iPhone mic monitor for Apple Music's Sing mode |
 | [marathon-voice-comms](apps/marathon-voice-comms) | Stream Deck plugin for push-to-talk and muting in Marathon |
 | [n8n-container](apps/n8n-container) | n8n on macOS with Apple `container`, plus a desktop window |
+| [pathways-explorer](apps/pathways-explorer) | GTK4 browser for the maps, monsters and dialogue of your own copy of Pathways Into Darkness |
 | [polyvinyl](apps/polyvinyl) | Split vinyl WAV rips into tracks with MusicBrainz titles |
 | [Shirty](apps/Shirty) | T-shirt designer for iPhone, iPad and Mac |
 | [te-tool](apps/te-tool) | Electron wrapper for Teenage Engineering web apps |
