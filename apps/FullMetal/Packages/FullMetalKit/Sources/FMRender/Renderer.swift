@@ -254,7 +254,7 @@
       var nextHistory = history
       let step = nextHistory.advance(
         frame, parts: world.scene.models,
-        aspectRatio: Float(outputSize.x) / Float(outputSize.y))
+        aspectRatio: Float(outputSize.x) / Float(outputSize.y), level: world.level)
       let items = try write(step.instances, slot: slotIndex)
       let frustum = Frustum(viewProjection: step.viewProjection)
       // A light outside the view lights nothing that is seen.

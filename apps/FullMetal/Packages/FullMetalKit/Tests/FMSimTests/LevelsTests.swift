@@ -368,3 +368,68 @@ func sprintingUnderAFlightNeverFlingsThePlayer(width: Float) {
   #expect(fastest <= sprint + 0.001)
   #expect(farthest <= reach * 1.1)
 }
+
+@Test func aMatchWonInMidAirStillLands() {
+  var tunables = TestLevel.targetPractice
+  tunables.weaponDamage = 1_000
+  let slabs = [TestLevel.deck(x: -5...5, z: -5...0, top: 30)]
+  let level = TestLevel.make(
+    player: SIMD3(0, 30, -1), yaw: .pi, enemies: [SIMD3(0, 1, 15)], slabs: slabs)
+  var simulation = Simulation(level: level, seed: 1, tunables: tunables)
+  simulation.walk(to: 0, 0.4)
+  #expect(simulation.snapshot.player.isAirborne)
+  simulation.aim(at: SIMD3(0, 2, 15))
+  simulation.run(1, InputFrame(fireHeld: true, firePressed: true))
+  #expect(simulation.snapshot.match.phase == .won)
+  #expect(simulation.snapshot.player.isAirborne)
+
+  let decided = simulation.snapshot.player
+  var height = decided.position.y
+  // Whatever is pressed or looked at no longer counts.
+  let input = InputFrame(move: SIMD2(1, 1), look: SIMD2(0.1, 0.1), fireHeld: true)
+  for _ in 0..<240 {
+    _ = simulation.step(input)
+    let player = simulation.snapshot.player
+    #expect(player.position.y <= height && abs(player.position.x - decided.position.x) < 0.02)
+    #expect(player.yaw == decided.yaw && player.pitch == decided.pitch)
+    height = player.position.y
+  }
+  let end = simulation.snapshot.player
+  #expect(end.position.y == 1 && !end.isAirborne && end.velocity == .zero)
+}
+
+@Test func aMatchLostInMidAirFallsOnAndLands() {
+  var tunables = TestLevel.targetPractice
+  // A robot that reaches anywhere, and kills with a blow that arrives during the fall.
+  tunables.attackRange = 100
+  tunables.attackHeight = 100
+  tunables.attackDamage = tunables.playerHealth
+  tunables.attackWindup = 1
+  let slabs = [TestLevel.deck(x: -5...5, z: -5...0, top: 30)]
+  let level = TestLevel.make(
+    player: SIMD3(0, 30, -1), yaw: .pi, enemies: [SIMD3(0, 1, 15)], slabs: slabs)
+  var simulation = Simulation(level: level, seed: 1, tunables: tunables)
+  simulation.walk(to: 0, 0.4)
+  #expect(simulation.snapshot.player.isAirborne)
+  #expect(simulation.snapshot.match.phase == .playing)
+
+  let fallPerTick = Conventions.gravity * Float(Conventions.tickDuration)
+  var events: [GameEvent] = []
+  var decidedInTheAir = false
+  for _ in 0..<300 {
+    let before = simulation.snapshot
+    events += simulation.step(InputFrame())
+    let after = simulation.snapshot
+    if after.player.isAirborne {
+      // No jolt on the tick that decides the match, or after it.
+      #expect(abs(before.player.velocity.y - after.player.velocity.y - fallPerTick) < 0.001)
+      if before.match.phase == .playing, after.match.phase == .lost { decidedInTheAir = true }
+    }
+  }
+  #expect(decidedInTheAir)
+  #expect(events.filter { $0 == .matchLost }.count == 1)
+  let deaths = events.filter { if case .playerDied = $0 { true } else { false } }
+  #expect(deaths.count == 1)
+  let end = simulation.snapshot.player
+  #expect(end.position.y == 1 && !end.isAirborne && end.velocity == .zero)
+}

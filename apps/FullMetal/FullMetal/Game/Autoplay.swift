@@ -78,6 +78,9 @@
         if case .ended = screen, let blast = recorder?.lastExplosion {
           log("end screen \(format((ContinuousClock.now - blast) / .seconds(1))) s after a blast")
         }
+        if screen == .playing, shownScreen != .paused {
+          recorder?.lastExplosion = nil
+        }
         shownScreen = screen
       }
       switch stage {
@@ -484,7 +487,7 @@
     private(set) var counts: [String: Int] = [:]
     private(set) var updates = 0
     private(set) var pauses = 0
-    private(set) var lastExplosion: ContinuousClock.Instant?
+    var lastExplosion: ContinuousClock.Instant?
 
     init(audio: any GameAudio) {
       self.audio = audio

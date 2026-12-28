@@ -49,6 +49,10 @@
       #expect(audio.events.filter { $0 == .waveStarted(number: 1) }.count == 1)
       #expect(audio.events.contains(.waveCleared(number: 3)))
       #expect(audio.events.contains(.matchWon))
+      // The end screen waits for the last blast.
+      let destroyed = audio.events.count { if case .enemyDestroyed = $0 { true } else { false } }
+      let exploded = audio.events.count { if case .enemyExploded = $0 { true } else { false } }
+      #expect(destroyed > 0 && exploded == destroyed)
 
       fights = false
       // The end screen accepts the restart after its delay.

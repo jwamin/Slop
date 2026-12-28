@@ -110,6 +110,56 @@ struct ExplosionTests {
     #expect(gone.instances.count == first.instances.count - Explosions.fragmentCount)
   }
 
+  /// Where each fragment is once it has had time to come down, from a blast at `feet`.
+  private func landed(at feet: SIMD3<Float>, level: LevelData) -> [SIMD3<Float>] {
+    var explosions = Explosions()
+    explosions.advance(enemies: blastSnapshot([feet]).enemies, time: 0, level: level)
+    explosions.advance(enemies: [], time: 0, level: level)
+    return explosions.fragments(time: 1.5).map {
+      SIMD3($0.transform.columns.3.x, $0.transform.columns.3.y, $0.transform.columns.3.z)
+    }
+  }
+
+  private func level(_ slabs: [Slab]) -> LevelData {
+    var level = TestScene.makeWorld().level
+    level.slabs = slabs
+    return level
+  }
+
+  @Test func debrisFallsOffABalconyToTheFloorBelow() {
+    // A deck 3 m up that ends at x = 0.5.
+    let deck = Slab(
+      corners: [SIMD2(-20, -20), SIMD2(0.5, -20), SIMD2(0.5, 20), SIMD2(-20, 20)], top: 3,
+      thickness: 0.3, surface: .stone)
+    let pieces = landed(at: SIMD3(0, 3, 0), level: level([deck]))
+    let below = pieces.filter { $0.y < 1 }
+    let above = pieces.filter { abs($0.y - 3.06) < 0.001 }
+    #expect(below.count > 3 && above.count > 3, "\(pieces)")
+    // Over the edge they are still falling or down, never held up at the deck's height.
+    #expect(pieces.allSatisfy { $0.x <= 0.75 ? true : $0.y < 3 }, "\(pieces)")
+    #expect(below.allSatisfy { $0.x > 0.5 && $0.y > 0 }, "\(below)")
+  }
+
+  @Test func debrisRestsOnTheStairBelowIt() {
+    // A ramp that climbs towards +x, from the ground at x = -8 to 4 m at x = 8.
+    let ramp = Slab(
+      top: [SIMD3(-8, 0, -12), SIMD3(8, 4, -12), SIMD3(8, 4, 12), SIMD3(-8, 0, 12)],
+      thickness: 0.3, surface: .stone)
+    let pieces = landed(at: SIMD3(0, 2, 0), level: level([ramp]))
+    for piece in pieces {
+      #expect(abs(piece.y - 0.06 - ramp.height(x: piece.x, z: piece.z)) < 0.06, "\(piece)")
+    }
+    #expect(pieces.contains { $0.y < 1.5 } && pieces.contains { $0.y > 2.5 }, "\(pieces)")
+  }
+
+  @Test func debrisPassesThroughRails() {
+    let rail = Slab(
+      corners: [SIMD2(1, -20), SIMD2(1.1, -20), SIMD2(1.1, 20), SIMD2(1, 20)], top: 1.1,
+      thickness: 1.1, surface: .metal)
+    let feet = SIMD3<Float>(0, 0, 0)
+    #expect(landed(at: feet, level: level([rail])) == landed(at: feet, level: level([])))
+  }
+
   @Test func aSceneWithoutDebrisDrawsNone() {
     var history = FrameHistory()
     _ = step(&history, blastSnapshot([position]), time: 0)
