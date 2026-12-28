@@ -48,7 +48,8 @@ struct FrameHistory {
   private var explosions = Explosions()
 
   mutating func advance(
-    _ frame: RenderFrame, parts: [ModelKind: [MeshInstance]], aspectRatio: Float
+    _ frame: RenderFrame, parts: [ModelKind: [MeshInstance]], aspectRatio: Float,
+    level: LevelData? = nil
   ) -> Step {
     let snapshot = frame.snapshot
     let isReset = viewProjection == nil || snapshot.epoch != epoch
@@ -66,7 +67,7 @@ struct FrameHistory {
         isAirborne: player.isAirborne)
     }
     if reducesMotion { bob = WeaponBob() }
-    explosions.advance(enemies: snapshot.enemies, time: frame.time)
+    explosions.advance(enemies: snapshot.enemies, time: frame.time, level: level)
 
     let camera = frame.camera
     let cameraToWorld =
