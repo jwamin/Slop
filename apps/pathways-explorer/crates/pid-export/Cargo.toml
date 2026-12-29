@@ -1,0 +1,10 @@
+[package]
+name = "pid-export"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pid-data = { path = "../pid-data" }
+pid-view = { path = "../pid-view" }
+png = "0.18"
+serde_json = "1"
