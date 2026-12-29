@@ -31,7 +31,7 @@ pub fn level_picture(game: &Game, level: usize) -> Option<Sprite> {
             if (tile.width, tile.height) != (TILE, TILE) {
                 return None;
             }
-            for (row, pixels) in tile.rgba.chunks_exact(TILE * 4).enumerate() {
+            for (row, pixels) in tile.rgba.chunks(TILE * 4).enumerate() {
                 let at = ((y * TILE + row) * side + x * TILE) * 4;
                 rgba[at..at + TILE * 4].copy_from_slice(pixels);
             }

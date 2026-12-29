@@ -3,7 +3,7 @@
 //! The output is the game's own data, so keep it as private as the game.
 mod images;
 
-use images::Images;
+use images::{at, Images};
 use pid_data::{maps::SIZE, Game};
 use pid_view::{
     map::{self, Layer},
@@ -42,25 +42,23 @@ fn export(app: &Path, out: &Path) -> pid_data::Result<()> {
             }
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => {
-            let m = format!("{}: {e}", out.display());
-            return Err(pid_data::Error::Format(m));
-        }
+        Err(e) => return Err(at(out)(e)),
     }
     // Before creating anything, so that a bad path leaves nothing behind.
     let game = pid_data::load(&pid_view::app_in(app))?;
     let mut images = Images::new(&game, out)?;
-    fs::create_dir(out.join("levels"))?;
+    let levels = out.join("levels");
+    fs::create_dir(&levels).map_err(at(&levels))?;
     for level in 0..game.maps.len() {
         let data = level_data(&game, level, &mut images)?;
-        write(&out.join(format!("levels/{level}.json")), &data)?;
+        write(&levels.join(format!("{level}.json")), &data)?;
     }
     write(&out.join("index.json"), &index(&game, &mut images)?)
 }
 
 fn write(path: &Path, value: &Value) -> pid_data::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::from)?;
-    Ok(fs::write(path, bytes)?)
+    fs::write(path, bytes).map_err(at(path))
 }
 
 fn captioned(images: &mut Images, list: Vec<Captioned>) -> pid_data::Result<Vec<Value>> {

@@ -17,6 +17,11 @@ pub struct Image {
     pub height: usize,
 }
 
+/// Says which file or folder could not be written.
+pub fn at(path: &Path) -> impl FnOnce(io::Error) -> pid_data::Error + '_ {
+    move |e| pid_data::Error::Format(format!("{}: {e}", path.display()))
+}
+
 pub struct Images<'a> {
     game: &'a Game,
     out: PathBuf,
@@ -28,7 +33,8 @@ pub struct Images<'a> {
 
 impl<'a> Images<'a> {
     pub fn new(game: &'a Game, out: &Path) -> pid_data::Result<Self> {
-        fs::create_dir_all(out.join(FOLDER))?;
+        let folder = out.join(FOLDER);
+        fs::create_dir_all(&folder).map_err(at(&folder))?;
         Ok(Images {
             game,
             out: out.to_path_buf(),
@@ -61,7 +67,8 @@ impl<'a> Images<'a> {
             return Ok(src.clone());
         }
         let src = format!("{FOLDER}/{}.png", self.by_png.len());
-        fs::write(self.out.join(&src), &png)?;
+        let path = self.out.join(&src);
+        fs::write(&path, &png).map_err(at(&path))?;
         self.by_png.insert(png, src.clone());
         Ok(src)
     }

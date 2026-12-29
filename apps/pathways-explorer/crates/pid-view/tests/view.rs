@@ -54,6 +54,25 @@ fn every_marked_thing_has_a_picture() {
 }
 
 #[test]
+fn unnamed_types_are_captioned_by_number() {
+    let Some(mut g) = game() else { return };
+    let start = &g.start.levels[0];
+    let monster = &start.monsters[0];
+    let (x, y, kind) = (monster.x, monster.y, monster.kind);
+    let pile = start.piles.iter().find(|p| !p.items.is_empty()).unwrap();
+    let (ix, iy, item) = (pile.x, pile.y, pile.items[0].kind);
+    // An empty name and a missing one.
+    g.monster_names[kind as usize].clear();
+    g.item_names.clear();
+    let has = |x, y, caption: String| {
+        let strip = pictures::square(&g, 0, x, y);
+        assert!(strip.iter().any(|p| p.caption == caption), "{caption}");
+    };
+    has(x, y, format!("unnamed type {kind}"));
+    has(ix, iy, format!("unnamed type {item}"));
+}
+
+#[test]
 fn level_pictures_are_1024_square() {
     let Some(g) = game() else { return };
     assert_eq!(g.maps.len(), 25);
