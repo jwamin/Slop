@@ -57,8 +57,23 @@ fn every_body_has_something_to_say() {
         ),
         (18, 7, 3)
     );
-    assert!(g.talk[&0].topics.iter().any(|t| t == "muller"));
-    assert!(g.talk[&0].lines[0].starts_with("Who are you?"));
+    let first = &g.talk[&0];
+    assert!(first.greetings[0].lines[0].starts_with("WHAT’S HAPPENING?"));
+    let reply = |word: &str| {
+        let r = first
+            .replies
+            .iter()
+            .find(|r| r.words.iter().any(|w| w == word));
+        r.unwrap_or_else(|| panic!("no reply to {word}")).lines[0].clone()
+    };
+    assert!(reply("name").starts_with("I ... I don’t remember my name."));
+    assert!(reply("muller").starts_with("Muller was our captain."));
+    assert!(reply("door").starts_with("Muller had some strange musical instrument"));
+    // Written for the game, but no keyword leads to it.
+    assert!(first
+        .unused
+        .iter()
+        .any(|l| l.starts_with("Nothing, nothing.")));
 }
 
 #[test]

@@ -580,6 +580,7 @@ version = "0.1.0"
 dependencies = [
  "gtk4",
  "pid-data",
+ "xbr",
 ]
 
 [[package]]
@@ -876,6 +877,12 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "xbr"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "854bec0421f1982c4ebf2573459d15c02c4bde200850f2ae172b0f14a599e5cc"
 
 [[package]]
 name = "zip"

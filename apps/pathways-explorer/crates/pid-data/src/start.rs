@@ -51,6 +51,8 @@ pub struct LevelStart {
 pub struct Start {
     pub health: u16,
     pub max_health: u16,
+    /// What each speaker remembers, by conversation code.
+    pub flags: Vec<u16>,
     pub levels: Vec<LevelStart>,
 }
 
@@ -61,6 +63,9 @@ pub fn parse(d: &[u8], types: &[ItemType]) -> Result<Start> {
     Ok(Start {
         health: be16(d, 0x60)?,
         max_health: be16(d, 0x62)?,
+        flags: (0..32)
+            .map(|i| be16(d, 0x1b2 + 2 * i))
+            .collect::<Result<_>>()?,
         levels: d[PLAYER..]
             .chunks_exact(BLOCK)
             .map(|b| level(b, types))

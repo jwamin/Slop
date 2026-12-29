@@ -15,12 +15,23 @@ Tests read the same copy, and skip without it:
 
     PID_APP="/path/to/Pathways Into Darkness.app" cargo test -p pid-data
 
+## How conversations work
+
+Each dead speaker is a small program in a `scri` resource, XORed with the byte position to hide the text. It can show a line (sometimes one of several at random), wait for you to type, branch on what it remembers, check whether you carry a light or the doors are locked, and set a memory that is kept in the saved game.
+
+- Keywords are matched loosely. Each word you type is compared with each keyword by the letters they share in order, and 81% or better counts, so "mullet" passes for "muller". "bye" leaves.
+- Some speakers react to you: one shouts you away while you carry a light and only talks properly in the dark.
+- Some lines that were written appear never to be heard. Either no keyword leads to them, or they wait on a memory that nothing sets. Five are greetings meant for a speaker who remembers you, and look like scripting bugs: four scripts only record the visit on the branch that already requires the record, and one records an empty value.
+
+This comes from reading the v2.2 code and scripts, not from playing the game.
+
 ## Limits
 
 - The data shown is the state a new game starts from.
 - Monster and weapon numbers are compiled into the executable, so only the analysed build (SHA-256 `d479e895…00be`) is accepted.
 - The map uses the game's own symbols. It shows every square as explored and shows closed doors, which the game hides. Square types 4 and 8, and one kind of marked square, are not identified.
 - 53 item records are in use but not in any floor pile. What holds them is unknown.
-- Dialogue shows each body's topics and lines, not which topic leads to which line.
+- Dialogue is listed by keyword. It is found by running each script from a new game, so what you have done elsewhere is not considered beyond light and locked doors. Lines the scripts never reach are listed separately.
 - Monsters are shown in the pose they start in. Angled wall textures are not reconstructed.
+- Pictures and the map are upscaled with xBR, so they are smoother than the original art.
 - No sound.

@@ -53,11 +53,28 @@ pub fn square(g: &Game, level: usize, x: usize, y: usize) -> String {
             continue;
         };
         let _ = write!(s, "\n\nSomeone to talk to ({})", c.group);
-        if !c.topics.is_empty() {
-            let _ = write!(s, "\nReacts to: {}", c.topics.join(", "));
+        let note = |when: &Option<String>| match when {
+            Some(w) => format!(" ({w})"),
+            None => String::new(),
+        };
+        // Random alternatives for one answer are separated by "or".
+        let quoted = |lines: &[String]| {
+            let lines: Vec<String> = lines.iter().map(|l| format!("“{l}”")).collect();
+            lines.join("\nor ")
+        };
+        for g in &c.greetings {
+            let _ = write!(s, "\n\nGreeting{}\n{}", note(&g.when), quoted(&g.lines));
         }
-        for line in &c.lines {
-            let _ = write!(s, "\n\n“{}”", line.replace('\r', " "));
+        for r in &c.replies {
+            let words = r.words.join(", ");
+            let _ = write!(s, "\n\n▸ {words}{}\n{}", note(&r.when), quoted(&r.lines));
+        }
+        if !c.otherwise.is_empty() {
+            let _ = write!(s, "\n\n▸ anything else\n{}", quoted(&c.otherwise));
+        }
+        if !c.unused.is_empty() {
+            let lines = quoted(&c.unused);
+            let _ = write!(s, "\n\nIn the script, but never triggered\n{lines}");
         }
     }
     s
@@ -113,12 +130,20 @@ pub fn game(g: &Game) -> String {
     let monsters: Vec<_> = g.start.levels.iter().flat_map(|l| &l.monsters).collect();
     let hp: u32 = monsters.iter().map(|m| m.hp as u32).sum();
     let ammo = g.ammo_damage();
+    let unused: usize = g.talk.values().map(|c| c.unused.len()).sum();
     format!(
         "Whole game\n\nYou start with {} of {} health.\n\n{} monsters placed at the start, {hp} hp.\n\
          Ammunition in floor piles: {ammo} damage ({:.0}% of that).\n\n\
          Assumes every round hits, at base damage before your skill adjustment. \
          Leaves out crystals (they recharge), the knife, monsters that appear later, \
-         and items not in a floor pile. You do not have to kill everything.",
+         and items not in a floor pile. You do not have to kill everything.\n\n\
+         Talking to the dead\n\n\
+         Each speaker is a small program that remembers what it has been told. \
+         Keywords are matched loosely: a typed word that shares 81% of its letters, in order, \
+         counts, so “mullet” passes for “muller”.\n\n\
+         {unused} written lines appear never to be heard: nothing leads to them, or they wait \
+         on a memory that is never set. Several are greetings for a return visit, \
+         apparently lost to a scripting bug. They are listed under each speaker.",
         g.start.health,
         g.start.max_health,
         monsters.len(),

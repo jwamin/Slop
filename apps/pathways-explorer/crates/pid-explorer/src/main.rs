@@ -261,13 +261,8 @@ fn draw(
     images: &pictures::Images,
     v: View,
 ) -> Result<(), cairo::Error> {
-    let map = &game.maps[v.level];
     let c = v.cell as f64;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            images.tile(cr, map.tile(x, y), (x, y), c)?;
-        }
-    }
+    images.level(cr, game, v.level, c * SIZE as f64)?;
     let start = &game.start.levels[v.level];
     let dot = |x: usize, y: usize, dx: f64, rgb: (f64, f64, f64)| {
         cr.set_source_rgb(rgb.0, rgb.1, rgb.2);
@@ -291,9 +286,9 @@ fn draw(
         }
     }
     if v.monsters {
-        for (i, m) in start.monsters.iter().enumerate() {
+        for m in &start.monsters {
             if pictured {
-                images.monster(cr, v.level, i, (m.x, m.y), c)?;
+                images.monster(cr, m, c)?;
             } else {
                 dot(m.x, m.y, 0.3, (0.8, 0.1, 0.1))?;
             }

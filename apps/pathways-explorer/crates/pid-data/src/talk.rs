@@ -1,65 +1,335 @@
 //! What the dead say: the `scri` resources.
 //!
-//! Only the text is read. Which topic leads to which line is held in the
-//! script's bytecode, which is not decoded here.
-use crate::mac_roman;
+//! A script is a small program. This runs it the way the game does (the
+//! routine at 0x10001a013), trying every keyword, to find what each one says.
+use crate::{bad, be16, be32, mac_roman, take, Result};
+use std::collections::{HashSet, VecDeque};
 
-pub struct Conversation {
-    pub group: &'static str,
-    /// Words the speaker reacts to.
-    pub topics: Vec<String>,
-    /// Lines, in the order they are stored.
+const MAX_STEPS: usize = 500;
+const MAX_STATES: usize = 500;
+
+/// Something said in answer to nothing: the opening of a visit.
+pub struct Greeting {
+    /// `None` for the first visit in ordinary conditions.
+    pub when: Option<String>,
+    /// The game picks one of these at random.
     pub lines: Vec<String>,
 }
 
-/// `None` for a script with no text.
-pub fn parse(script: &[u8]) -> Option<Conversation> {
+pub struct Reply {
+    /// Keywords that all lead to this answer.
+    pub words: Vec<String>,
+    /// What has to be true for it, if it is not simply available.
+    pub when: Option<String>,
+    /// The game picks one of these at random.
+    pub lines: Vec<String>,
+}
+
+pub struct Conversation {
+    pub group: &'static str,
+    pub greetings: Vec<Greeting>,
+    pub replies: Vec<Reply>,
+    /// Answers to words the speaker does not know.
+    pub otherwise: Vec<String>,
+    /// Lines in the script that running it never reaches: nothing leads to
+    /// them, or they wait on a memory that is never set.
+    pub unused: Vec<String>,
+}
+
+/// The two conditions a script can ask about.
+#[derive(Clone, Copy)]
+struct Scene {
+    sealed: bool,
+    dark: bool,
+    label: Option<&'static str>,
+}
+
+const SCENES: [Scene; 3] = [
+    Scene {
+        sealed: false,
+        dark: false,
+        label: None,
+    },
+    Scene {
+        sealed: false,
+        dark: true,
+        label: Some("with no light"),
+    },
+    Scene {
+        sealed: true,
+        dark: false,
+        label: Some("while the doors are locked"),
+    },
+];
+
+struct Script {
+    /// The decoded resource; all offsets are into this.
+    d: Vec<u8>,
+    start: usize,
+    strings: Vec<String>,
+}
+
+/// Where a script stops: waiting for a word at `at`, or finished.
+struct Stop {
+    said: Vec<String>,
+    at: Option<usize>,
+    flags: u16,
+}
+
+impl Script {
+    fn jump(&self, from: usize, offset_at: usize) -> Result<usize> {
+        let offset = be16(&self.d, offset_at)? as i16;
+        from.checked_add_signed(offset as isize)
+            .ok_or_else(|| bad("script jumps before its start"))
+    }
+
+    fn string(&self, i: usize) -> Result<String> {
+        self.strings
+            .get(i)
+            .cloned()
+            .ok_or_else(|| bad(format!("script has no string {i}")))
+    }
+
+    fn run(&self, mut at: usize, mut flags: u16, scene: Scene) -> Result<Stop> {
+        // Each line replaces the last on screen, so only the final one is read.
+        let mut said = Vec::new();
+        for _ in 0..MAX_STEPS {
+            match take(&self.d, at, 1)?[0] {
+                0 => {
+                    let holds = match &be32(&self.d, at + 2)?.to_be_bytes() {
+                        b"lock" => scene.sealed,
+                        b"dark" => scene.dark,
+                        _ => false,
+                    };
+                    at = if holds {
+                        self.jump(at, at + 6)?
+                    } else {
+                        at + 8
+                    };
+                }
+                1 => {
+                    let holds = be16(&self.d, at + 2)? & flags == be16(&self.d, at + 4)?;
+                    at = if holds {
+                        self.jump(at, at + 6)?
+                    } else {
+                        at + 8
+                    };
+                }
+                2 => {
+                    let choices = take(&self.d, at + 1, 1)?[0] as usize;
+                    let first = be16(&self.d, at + 2)? as usize;
+                    said = (first..first + choices)
+                        .map(|i| self.string(i))
+                        .collect::<Result<_>>()?;
+                    at += 4;
+                }
+                3 => {
+                    return Ok(Stop {
+                        said,
+                        at: Some(at),
+                        flags,
+                    })
+                }
+                4 => {
+                    flags |= be16(&self.d, at + 2)? & be16(&self.d, at + 4)?;
+                    at += 6;
+                }
+                5 => {
+                    return Ok(Stop {
+                        said,
+                        at: None,
+                        flags,
+                    })
+                }
+                op => return Err(bad(format!("unknown script operation {op}"))),
+            }
+        }
+        Err(bad("script does not stop"))
+    }
+
+    /// Every line the program is able to show, reachable or not.
+    fn all_lines(&self) -> Result<Vec<String>> {
+        let table = be16(&self.d, 4)? as usize;
+        let mut lines = Vec::new();
+        let mut at = self.start;
+        while at < table {
+            let d = take(&self.d, at, 1)?[0];
+            at += match d {
+                0 | 1 => 8,
+                2 => {
+                    let choices = take(&self.d, at + 1, 1)?[0] as usize;
+                    let first = be16(&self.d, at + 2)? as usize;
+                    for i in first..first + choices {
+                        lines.push(self.string(i)?);
+                    }
+                    4
+                }
+                3 => {
+                    let counts = take(&self.d, at + 1, 2)?;
+                    6 + 2 * (counts[0] as usize + counts[1] as usize)
+                }
+                4 => 6,
+                5 if self.d.get(at + 2..at + 6) == Some(b"STOP") => 6,
+                5 => 2,
+                op => return Err(bad(format!("unknown script operation {op}"))),
+            };
+        }
+        Ok(lines)
+    }
+
+    /// The keywords awaited at `at`, each with where it leads, and where
+    /// anything else leads.
+    fn choices(&self, at: usize) -> Result<(Vec<(String, usize)>, usize)> {
+        let counts = take(&self.d, at + 1, 2)?;
+        let count = counts[0] as usize + counts[1] as usize;
+        let first = be16(&self.d, at + 4)? as usize;
+        let words = (0..count)
+            .map(|i| Ok((self.string(first + i)?, self.jump(at, at + 6 + 2 * i)?)))
+            .collect::<Result<_>>()?;
+        Ok((words, at + 6 + 2 * count))
+    }
+}
+
+fn script(resource: &[u8]) -> Result<Script> {
     // Each byte is XORed with its position minus two.
-    let plain: Vec<u8> = script
+    let d: Vec<u8> = resource
         .iter()
         .enumerate()
         .map(|(i, b)| b ^ (i as u8).wrapping_sub(2))
         .collect();
-    let head = &plain[..plain.len().min(40)];
-    let has = |tag: &[u8]| head.windows(tag.len()).any(|w| w == tag);
-    let group = if has(b"nazi") {
-        "German expedition"
-    } else if has(b"cubn") {
-        "Spanish-speaking group"
-    } else if has(b"dude") {
-        "Your team"
-    } else {
-        "Unknown group"
-    };
+    if be16(&d, 6)? != 1 {
+        return Err(bad("unsupported script version"));
+    }
+    let start = 4 + be16(&d, 8)? as usize;
+    let table = be16(&d, 4)? as usize;
+    let strings = d
+        .get(table..)
+        .ok_or_else(|| bad("script has no strings"))?
+        .split(|&b| b == 0)
+        .map(|s| mac_roman(s).replace('\r', " "))
+        .collect();
+    Ok(Script { d, start, strings })
+}
 
-    let (mut topics, mut lines) = (Vec::new(), Vec::<String>::new());
-    for chunk in plain.split(|&b| b == 0) {
-        // Bytecode can precede a string; keep what follows its last control byte.
-        let tail = chunk
-            .rsplit(|&b| b < 0x20 && b != b'\r')
-            .next()
-            .unwrap_or_default();
-        let tail = tail.strip_prefix(b"STOP").unwrap_or(tail);
-        let letters = tail.iter().filter(|b| b.is_ascii_alphabetic()).count();
-        if tail.len() < 3 || letters * 10 < tail.len() * 6 {
-            continue;
+fn join(a: Option<&str>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{a}, {b}")),
+        (Some(a), None) => Some(a.to_string()),
+        (None, b) => b,
+    }
+}
+
+/// `flags` is this speaker's memory when a new game starts.
+pub fn parse(resource: &[u8], flags: u16) -> Result<Conversation> {
+    let s = script(resource)?;
+    let head = take(&s.d, 10, 4)?;
+    let group = match head {
+        b"nazi" => "German expedition",
+        b"cubn" => "Spanish-speaking group",
+        b"dude" => "Your team",
+        _ => "Unknown group",
+    };
+    let mut c = Conversation {
+        group,
+        greetings: Vec::new(),
+        replies: Vec::new(),
+        otherwise: Vec::new(),
+        unused: Vec::new(),
+    };
+    // Speakers who object to light say different things with and without it.
+    let asks_about_light = resource
+        .iter()
+        .enumerate()
+        .map(|(i, b)| b ^ (i as u8).wrapping_sub(2))
+        .collect::<Vec<_>>()
+        .windows(4)
+        .any(|w| w == b"dark");
+    // A line already listed for a word is not repeated under other conditions.
+    let mut answered = HashSet::new();
+    let mut greeted = HashSet::new();
+
+    for mut scene in SCENES {
+        if asks_about_light && !scene.sealed && !scene.dark {
+            scene.label = Some("with a light");
         }
-        let text = mac_roman(tail);
-        let sentence = text.starts_with(|c: char| c.is_uppercase() || c == '.')
-            && text.ends_with(['.', '?', '!', '…', '”']);
-        let topic = text.len() <= 20
-            && text
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || " '-".contains(c));
-        if sentence && !lines.contains(&text) {
-            lines.push(text);
-        } else if topic && !topics.contains(&text) {
-            topics.push(text);
+        let mut queue = VecDeque::new();
+        let mut states = HashSet::new();
+        let mut visits = HashSet::new();
+        let mut visit_with = vec![(flags, false)];
+        loop {
+            // A new visit starts over, keeping whatever flags were set.
+            while let Some((flags, later)) = visit_with.pop() {
+                if !visits.insert(flags) {
+                    continue;
+                }
+                let stop = s.run(s.start, flags, scene)?;
+                if !stop.said.is_empty() && greeted.insert(stop.said.clone()) {
+                    let later = later.then(|| "on a later visit".to_string());
+                    c.greetings.push(Greeting {
+                        when: join(scene.label, later),
+                        lines: stop.said,
+                    });
+                }
+                visit_with.push((stop.flags, true));
+                if let Some(at) = stop.at {
+                    queue.push_back((at, stop.flags, None::<String>));
+                }
+            }
+            let Some((at, flags, after)) = queue.pop_front() else {
+                break;
+            };
+            if states.len() >= MAX_STATES || !states.insert((at, flags)) {
+                continue;
+            }
+            let (words, fallback) = s.choices(at)?;
+            for (word, target) in &words {
+                let stop = s.run(*target, flags, scene)?;
+                if !stop.said.is_empty() && answered.insert((word.clone(), stop.said.clone())) {
+                    let after = after.as_ref().map(|w| format!("after “{w}”"));
+                    let when = join(scene.label, after);
+                    match c
+                        .replies
+                        .iter_mut()
+                        .find(|r| r.when == when && r.lines == stop.said)
+                    {
+                        Some(r) => r.words.push(word.clone()),
+                        None => c.replies.push(Reply {
+                            words: vec![word.clone()],
+                            when,
+                            lines: stop.said.clone(),
+                        }),
+                    }
+                }
+                visit_with.push((stop.flags, true));
+                if let Some(next) = stop.at {
+                    // Coming back to the same question adds nothing to the path.
+                    let after = if next == at {
+                        after.clone()
+                    } else {
+                        Some(word.clone())
+                    };
+                    queue.push_back((next, stop.flags, after));
+                }
+            }
+            let stop = s.run(fallback, flags, scene)?;
+            for line in stop.said {
+                if !c.otherwise.contains(&line) {
+                    c.otherwise.push(line);
+                }
+            }
+            visit_with.push((stop.flags, true));
+            if let Some(next) = stop.at {
+                queue.push_back((next, stop.flags, after));
+            }
         }
     }
-    (!lines.is_empty()).then_some(Conversation {
-        group,
-        topics,
-        lines,
-    })
+    for line in s.all_lines()? {
+        let said = c.greetings.iter().any(|g| g.lines.contains(&line))
+            || c.replies.iter().any(|r| r.lines.contains(&line))
+            || c.otherwise.contains(&line);
+        if !said && !c.unused.contains(&line) {
+            c.unused.push(line);
+        }
+    }
+    Ok(c)
 }

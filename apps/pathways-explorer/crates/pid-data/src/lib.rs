@@ -128,9 +128,8 @@ pub fn load(app: &Path) -> Result<Game> {
     let mut talk = BTreeMap::new();
     for body in maps.iter().flat_map(|l| &l.bodies) {
         let script = fork.get(*b"scri", 128 + body.code as i16)?;
-        if let Some(c) = talk::parse(script) {
-            talk.insert(body.code, c);
-        }
+        let memory = start.flags.get(body.code as usize).copied().unwrap_or(0);
+        talk.insert(body.code, talk::parse(script, memory)?);
     }
     Ok(Game {
         talk,
