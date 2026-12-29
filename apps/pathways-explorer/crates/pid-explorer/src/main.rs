@@ -1,12 +1,13 @@
 mod pictures;
 mod speakers;
-mod text;
 
 use gtk::{cairo, gio, glib, prelude::*};
 use pid_data::{maps::SIZE, Game};
+use pid_view::{
+    map::{self, Layer},
+    text, ui,
+};
 use std::{cell::Cell, f64::consts::TAU, path::PathBuf, rc::Rc};
-
-const PICTURE_CELL: i32 = 40;
 
 #[derive(Clone, Copy)]
 struct View {
@@ -55,22 +56,8 @@ fn choose(window: &gtk::ApplicationWindow) {
     );
 }
 
-/// Also accepts the folder that holds the app.
-fn app_in(path: &std::path::Path) -> PathBuf {
-    if path.join("Contents").is_dir() {
-        return path.to_path_buf();
-    }
-    std::fs::read_dir(path)
-        .ok()
-        .into_iter()
-        .flatten()
-        .filter_map(|e| Some(e.ok()?.path()))
-        .find(|p| p.extension().is_some_and(|x| x == "app") && p.join("Contents").is_dir())
-        .unwrap_or_else(|| path.to_path_buf())
-}
-
 fn open(window: &gtk::ApplicationWindow, path: &std::path::Path) {
-    let path = &app_in(path);
+    let path = &pid_view::app_in(path);
     match pid_data::load(path) {
         Ok(game) => show(window, Rc::new(game)),
         Err(e) => {
@@ -105,7 +92,7 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     let view = Rc::new(Cell::new(View {
         level: 0,
         square: None,
-        cell: 24,
+        cell: map::ZOOM_START,
         monsters: true,
         items: true,
     }));
@@ -138,7 +125,7 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
             pictures::square(&square_pictures, &game, v.level, v.square);
             square_label.set_label(&match v.square {
                 Some((x, y)) => text::square(&game, v.level, x, y),
-                None => "Click a square on the map.".into(),
+                None => ui::PICK_SQUARE.into(),
             });
         }
     });
@@ -152,9 +139,9 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     });
 
     let list = gtk::ListBox::new();
-    for (i, level) in game.maps.iter().enumerate() {
+    for i in 0..game.maps.len() {
         let row = gtk::Label::builder()
-            .label(format!("{i}. {}", level.name))
+            .label(text::level_label(&game, i))
             .xalign(0.0)
             .margin_start(8)
             .margin_end(8)
@@ -176,13 +163,13 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     });
 
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    for (label, step) in [("−", -8), ("+", 8)] {
+    for (label, step) in [("−", -map::ZOOM_STEP), ("+", map::ZOOM_STEP)] {
         let button = gtk::Button::with_label(label);
         let (view, refresh) = (view.clone(), refresh.clone());
         button.connect_clicked(move |_| {
             let v = view.get();
             view.set(View {
-                cell: (v.cell + step).clamp(8, 56),
+                cell: (v.cell + step).clamp(map::ZOOM_MIN, map::ZOOM_MAX),
                 ..v
             });
             refresh();
@@ -191,10 +178,10 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     }
     for (label, set) in [
         (
-            "Monsters (red)",
+            ui::MONSTERS,
             (|v, on| v.monsters = on) as fn(&mut View, bool),
         ),
-        ("Items (yellow)", |v, on| v.items = on),
+        (ui::ITEMS, |v, on| v.items = on),
     ] {
         let check = gtk::CheckButton::with_label(label);
         check.set_active(true);
@@ -207,7 +194,7 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
         });
         bar.append(&check);
     }
-    bar.append(&gtk::Label::new(Some("Map symbols are the game's own")));
+    bar.append(&gtk::Label::new(Some(ui::MAP_NOTE)));
 
     let map_scroll = gtk::ScrolledWindow::builder()
         .child(&area)
@@ -241,15 +228,17 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     });
 
     let tabs = gtk::Notebook::new();
-    tabs.append_page(&square_scroll, Some(&gtk::Label::new(Some("Square"))));
-    let speakers_page =
-        tabs.append_page(&speakers.widget, Some(&gtk::Label::new(Some("Speakers"))));
-    tabs.append_page(&level_scroll, Some(&gtk::Label::new(Some("Level"))));
-    tabs.append_page(&game_scroll, Some(&gtk::Label::new(Some("Game"))));
+    tabs.append_page(&square_scroll, Some(&gtk::Label::new(Some(ui::TAB_SQUARE))));
+    let speakers_page = tabs.append_page(
+        &speakers.widget,
+        Some(&gtk::Label::new(Some(ui::TAB_SPEAKERS))),
+    );
+    tabs.append_page(&level_scroll, Some(&gtk::Label::new(Some(ui::TAB_LEVEL))));
+    tabs.append_page(&game_scroll, Some(&gtk::Label::new(Some(ui::TAB_GAME))));
 
     tabs.append_page(
         &pictures::gallery(game.clone()),
-        Some(&gtk::Label::new(Some("Pictures"))),
+        Some(&gtk::Label::new(Some(ui::TAB_PICTURES))),
     );
 
     let click = gtk::GestureClick::new();
@@ -305,35 +294,22 @@ fn draw(
 ) -> Result<(), cairo::Error> {
     let c = v.cell as f64;
     images.level(cr, game, v.level, c * SIZE as f64)?;
-    let start = &game.start.levels[v.level];
-    let dot = |x: usize, y: usize, dx: f64, rgb: (f64, f64, f64)| {
-        cr.set_source_rgb(rgb.0, rgb.1, rgb.2);
-        cr.arc(
-            (x as f64 + dx) * c,
-            (y as f64 + 0.65) * c,
-            c * 0.22,
-            0.0,
-            TAU,
-        );
-        cr.fill()
-    };
-    // Small squares show dots; from this size up there is room for pictures.
-    let pictured = v.cell >= PICTURE_CELL;
-    if v.items {
-        for p in &start.piles {
-            match p.items.first().filter(|_| pictured) {
-                Some(first) => images.item(cr, first.kind, (p.x, p.y), c)?,
-                None => dot(p.x, p.y, 0.72, (0.95, 0.75, 0.1))?,
-            }
+    let pictured = v.cell >= map::PICTURES_FROM;
+    for mark in map::marks(game, v.level) {
+        let shown = match mark.layer {
+            Layer::Items => v.items,
+            Layer::Monsters => v.monsters,
+        };
+        if !shown {
+            continue;
         }
-    }
-    if v.monsters {
-        for m in &start.monsters {
-            if pictured {
-                images.monster(cr, m, c)?;
-            } else {
-                dot(m.x, m.y, 0.3, (0.8, 0.1, 0.1))?;
-            }
+        if pictured && mark.art.is_some() {
+            images.mark(cr, &mark, c)?;
+        } else {
+            let (dot, (r, g, b)) = (&mark.dot, mark.dot.colour);
+            cr.set_source_rgb(r, g, b);
+            cr.arc(dot.x * c, dot.y * c, dot.r * c, 0.0, TAU);
+            cr.fill()?;
         }
     }
     if let Some((x, y)) = v.square {

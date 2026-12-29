@@ -6,4 +6,4 @@ edition = "2021"
 [dependencies]
 gtk = { package = "gtk4", version = "0.9", features = ["v4_12"] }
 pid-data = { path = "../pid-data" }
-xbr = "0.3"
+pid-view = { path = "../pid-view" }

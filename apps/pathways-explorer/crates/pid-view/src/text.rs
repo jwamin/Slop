@@ -1,4 +1,4 @@
-//! Wording of the inspector, speaker, level and game pages.
+//! Wording of the inspector, speaker, level and game pages, and of the level list.
 use crate::speakers::Place;
 use pid_data::{
     maps::{Feature, SIZE},
@@ -7,7 +7,7 @@ use pid_data::{
 };
 use std::{collections::BTreeMap, fmt::Write};
 
-fn name(list: &[String], id: u16) -> String {
+pub(crate) fn name(list: &[String], id: u16) -> String {
     match list.get(id as usize) {
         Some(n) if !n.is_empty() => n.clone(),
         _ => format!("unnamed type {id}"),
@@ -191,4 +191,9 @@ pub fn game(g: &Game) -> String {
         monsters.len(),
         ammo as f32 * 100.0 / hp as f32,
     )
+}
+
+/// A level's line in the list.
+pub fn level_label(g: &Game, level: usize) -> String {
+    format!("{level}. {}", g.maps[level].name)
 }

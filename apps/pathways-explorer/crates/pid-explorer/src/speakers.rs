@@ -1,16 +1,11 @@
 //! The Speakers tab: the dead, by faction, and what each one says.
-use crate::text;
 use gtk::prelude::*;
 use pid_data::Game;
+use pid_view::{
+    speakers::{self, Place},
+    text, ui,
+};
 use std::rc::Rc;
-
-#[derive(Clone, Copy)]
-pub struct Place {
-    pub level: usize,
-    pub x: usize,
-    pub y: usize,
-    pub code: u8,
-}
 
 #[derive(Clone)]
 pub struct Speakers {
@@ -23,31 +18,12 @@ pub struct Speakers {
 impl Speakers {
     /// `chosen` is told where a speaker lies whenever one is picked.
     pub fn new(game: Rc<Game>, chosen: impl Fn(Place) + 'static) -> Self {
-        let mut places: Vec<Place> = game
-            .maps
-            .iter()
-            .enumerate()
-            .flat_map(|(level, map)| {
-                map.bodies.iter().map(move |b| Place {
-                    level,
-                    x: b.x,
-                    y: b.y,
-                    code: b.code,
-                })
-            })
-            .filter(|p| game.talk.contains_key(&p.code))
-            .collect();
-        places.sort_by_key(|p| (game.talk[&p.code].faction, p.level, p.code));
-        let places = Rc::new(places);
+        let places = Rc::new(speakers::places(&game));
 
         let list = gtk::ListBox::new();
         for p in places.iter() {
             let row = gtk::Label::builder()
-                .label(format!(
-                    "{}  ·  {}",
-                    text::speaker_name(&game.talk[&p.code]),
-                    game.maps[p.level].name
-                ))
+                .label(speakers::label(&game, *p))
                 .xalign(0.0)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .margin_start(16)
@@ -59,15 +35,12 @@ impl Speakers {
             let (game, places) = (game.clone(), places.clone());
             move |row, before| {
                 let faction =
-                    |r: &gtk::ListBoxRow| game.talk[&places[r.index() as usize].code].faction;
+                    |r: &gtk::ListBoxRow| speakers::faction(&game, places[r.index() as usize]);
                 let new = before.is_none_or(|b| faction(b) != faction(row));
                 let header = new.then(|| {
-                    let count = places
-                        .iter()
-                        .filter(|p| game.talk[&p.code].faction == faction(row))
-                        .count();
+                    let heading = speakers::heading(&game, &places, faction(row));
                     gtk::Label::builder()
-                        .label(format!("<b>{} ({count})</b>", faction(row)))
+                        .label(format!("<b>{heading}</b>"))
                         .use_markup(true)
                         .xalign(0.0)
                         .margin_start(6)
@@ -83,7 +56,7 @@ impl Speakers {
             .yalign(0.0)
             .wrap(true)
             .selectable(true)
-            .label("Pick someone, or click a body on the map.")
+            .label(ui::PICK_SPEAKER)
             .margin_start(10)
             .margin_end(10)
             .margin_top(10)

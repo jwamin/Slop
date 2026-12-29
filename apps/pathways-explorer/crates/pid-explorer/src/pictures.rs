@@ -1,30 +1,15 @@
-//! Turning the game's sprites into things GTK and cairo can draw.
+//! Turning the game's pictures into things GTK and cairo can draw.
 use gtk::{cairo, gdk, glib, prelude::*};
-use pid_data::{
-    maps::{SIZE, TILE_SET},
-    shapes::Sprite,
-    start::Placed,
-    Game,
+use pid_data::{shapes::Sprite, Game};
+use pid_view::{
+    map::{self, Mark},
+    pictures::{self, Art, Captioned},
 };
 use std::{
     cell::RefCell,
     collections::{hash_map::Entry, HashMap},
     rc::Rc,
 };
-
-/// Doubles a picture `passes` times with xBR, which follows edges in the art
-/// instead of turning each pixel into a block.
-fn upscale(width: usize, height: usize, rgba: Vec<u8>, passes: u32) -> Sprite {
-    let mut block = xbr::Block::new(rgba, width as u32, height as u32);
-    for _ in 0..passes {
-        block = xbr::x2(block);
-    }
-    Sprite {
-        width: block.width as usize,
-        height: block.height as usize,
-        rgba: block.bytes,
-    }
-}
 
 fn texture(s: Sprite) -> gdk::MemoryTexture {
     let (w, h) = (s.width, s.height);
@@ -50,48 +35,18 @@ fn surface(s: &Sprite) -> Result<cairo::ImageSurface, cairo::Error> {
         .map_err(|_| cairo::Error::InvalidFormat)
 }
 
-fn smoothed(s: Sprite) -> Option<cairo::ImageSurface> {
-    surface(&upscale(s.width, s.height, s.rgba, 1)).ok()
-}
-
-/// A level's tiles joined into one picture and then upscaled, so that walls
-/// are smoothed across square boundaries.
-fn level_picture(game: &Game, level: usize) -> Option<cairo::ImageSurface> {
-    const TILE: usize = 8;
-    let side = SIZE * TILE;
-    let mut rgba = vec![0; side * side * 4];
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let tile = game
-                .shapes
-                .sprite(TILE_SET, game.maps[level].tile(x, y), 0)?;
-            if (tile.width, tile.height) != (TILE, TILE) {
-                return None;
-            }
-            for (row, pixels) in tile.rgba.chunks_exact(TILE * 4).enumerate() {
-                let at = ((y * TILE + row) * side + x * TILE) * 4;
-                rgba[at..at + TILE * 4].copy_from_slice(pixels);
-            }
-        }
-    }
-    surface(&upscale(side, side, rgba, 2)).ok()
-}
-
-/// Draws a picture to fit a map square.
+/// Draws a picture in its place on a map square.
 fn fit(
     cr: &cairo::Context,
     image: &cairo::ImageSurface,
     square: (usize, usize),
     cell: f64,
 ) -> Result<(), cairo::Error> {
-    let (w, h) = (image.width() as f64, image.height() as f64);
-    let scale = (cell - 2.0) / w.max(h);
+    let (w, h) = (image.width(), image.height());
+    let to = map::fit(square, w as usize, h as usize);
     cr.save()?;
-    cr.translate(
-        square.0 as f64 * cell + (cell - w * scale) / 2.0,
-        square.1 as f64 * cell + (cell - h * scale) / 2.0,
-    );
-    cr.scale(scale, scale);
+    cr.translate(to.x * cell, to.y * cell);
+    cr.scale(to.w * cell / w as f64, to.h * cell / h as f64);
     cr.set_source_surface(image, 0.0, 0.0)?;
     cr.paint()?;
     cr.restore()
@@ -99,36 +54,26 @@ fn fit(
 
 /// Pictures used on the map, each made once.
 pub struct Images {
-    items: HashMap<u16, cairo::ImageSurface>,
-    /// Keyed by monster type and pose.
-    monsters: HashMap<(u16, u16), cairo::ImageSurface>,
+    marks: HashMap<Art, cairo::ImageSurface>,
     /// Made when a level is first shown.
     levels: RefCell<HashMap<usize, cairo::ImageSurface>>,
 }
 
 impl Images {
     pub fn new(game: &Game) -> Self {
-        let mut items = HashMap::new();
-        let mut monsters = HashMap::new();
-        for start in &game.start.levels {
-            for m in &start.monsters {
-                if let Entry::Vacant(slot) = monsters.entry((m.kind, m.descriptor)) {
-                    if let Some(image) = game.monster_sprite(m).and_then(smoothed) {
-                        slot.insert(image);
-                    }
-                }
-            }
-            for item in start.piles.iter().flat_map(|p| &p.items) {
-                if let Entry::Vacant(slot) = items.entry(item.kind) {
-                    if let Some(image) = game.item_sprite(item.kind).and_then(smoothed) {
+        let mut marks = HashMap::new();
+        for level in 0..game.start.levels.len() {
+            for art in map::marks(game, level).iter().filter_map(|m| m.art) {
+                if let Entry::Vacant(slot) = marks.entry(art) {
+                    let made = pictures::sprite(game, art).and_then(|s| surface(&s).ok());
+                    if let Some(image) = made {
                         slot.insert(image);
                     }
                 }
             }
         }
         Images {
-            items,
-            monsters,
+            marks,
             levels: RefCell::default(),
         }
     }
@@ -144,10 +89,12 @@ impl Images {
         let mut levels = self.levels.borrow_mut();
         let image = match levels.entry(level) {
             Entry::Occupied(e) => e.into_mut(),
-            Entry::Vacant(slot) => match level_picture(game, level) {
-                Some(image) => slot.insert(image),
-                None => return Ok(()),
-            },
+            Entry::Vacant(slot) => {
+                match map::level_picture(game, level).and_then(|s| surface(&s).ok()) {
+                    Some(image) => slot.insert(image),
+                    None => return Ok(()),
+                }
+            }
         };
         cr.save()?;
         cr.scale(side / image.width() as f64, side / image.height() as f64);
@@ -159,27 +106,10 @@ impl Images {
         cr.restore()
     }
 
-    pub fn item(
-        &self,
-        cr: &cairo::Context,
-        kind: u16,
-        square: (usize, usize),
-        cell: f64,
-    ) -> Result<(), cairo::Error> {
-        match self.items.get(&kind) {
-            Some(image) => fit(cr, image, square, cell),
-            None => Ok(()),
-        }
-    }
-
-    pub fn monster(
-        &self,
-        cr: &cairo::Context,
-        monster: &Placed,
-        cell: f64,
-    ) -> Result<(), cairo::Error> {
-        match self.monsters.get(&(monster.kind, monster.descriptor)) {
-            Some(image) => fit(cr, image, (monster.x, monster.y), cell),
+    /// Paints a mark's picture, if it has one.
+    pub fn mark(&self, cr: &cairo::Context, mark: &Mark, cell: f64) -> Result<(), cairo::Error> {
+        match mark.art.and_then(|art| self.marks.get(&art)) {
+            Some(image) => fit(cr, image, mark.square, cell),
             None => Ok(()),
         }
     }
@@ -193,46 +123,34 @@ pub fn flow() -> gtk::FlowBox {
         .build()
 }
 
-/// Shows a picture at twice its original size, or as it is if already wide.
-fn captioned(sprite: Sprite, caption: &str) -> gtk::Box {
-    let passes = u32::from(sprite.width <= 256);
-    let sprite = upscale(sprite.width, sprite.height, sprite.rgba, passes);
-    let picture = gtk::Picture::for_paintable(&texture(sprite));
-    picture.set_can_shrink(false);
-    picture.set_halign(gtk::Align::Center);
-    picture.set_valign(gtk::Align::End);
-    picture.set_vexpand(true);
+fn captioned(game: &Game, picture: Captioned) -> Option<gtk::Box> {
+    let sprite = pictures::sprite(game, picture.art)?;
+    let shown = gtk::Picture::for_paintable(&texture(sprite));
+    shown.set_can_shrink(false);
+    shown.set_halign(gtk::Align::Center);
+    shown.set_valign(gtk::Align::End);
+    shown.set_vexpand(true);
     let cell = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    cell.append(&picture);
-    cell.append(&gtk::Label::new(Some(caption)));
-    cell
+    cell.append(&shown);
+    cell.append(&gtk::Label::new(Some(&picture.caption)));
+    Some(cell)
 }
 
 /// Fills the strip above the text on the square page.
 pub fn square(flow: &gtk::FlowBox, game: &Game, level: usize, square: Option<(usize, usize)>) {
     flow.remove_all();
-    let Some(at) = square else { return };
-    let start = &game.start.levels[level];
-    let name = |names: &[String], i: u16| names.get(i as usize).cloned().unwrap_or_default();
-    for m in start.monsters.iter().filter(|m| (m.x, m.y) == at) {
-        if let Some(s) = game.monster_sprite(m) {
-            flow.insert(&captioned(s, &name(&game.monster_names, m.kind)), -1);
-        }
-    }
-    for pile in start.piles.iter().filter(|p| (p.x, p.y) == at) {
-        for item in &pile.items {
-            if let Some(s) = game.item_sprite(item.kind) {
-                flow.insert(&captioned(s, &name(&game.item_names, item.kind)), -1);
-            }
+    let Some((x, y)) = square else { return };
+    for picture in pictures::square(game, level, x, y) {
+        if let Some(cell) = captioned(game, picture) {
+            flow.insert(&cell, -1);
         }
     }
 }
 
 /// Every plain picture in the game, one set at a time.
 pub fn gallery(game: Rc<Game>) -> gtk::Box {
-    let sets: Vec<u8> = game.shapes.sets().collect();
-    let labels: Vec<String> = sets.iter().map(|s| format!("Picture set {s}")).collect();
-    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let sets = pictures::sets(&game);
+    let labels: Vec<&str> = sets.iter().map(|s| s.label.as_str()).collect();
     let choose = gtk::DropDown::from_strings(&labels);
     let grid = flow();
 
@@ -240,12 +158,12 @@ pub fn gallery(game: Rc<Game>) -> gtk::Box {
         let grid = grid.clone();
         move |index: u32| {
             grid.remove_all();
-            let Some(&set) = sets.get(index as usize) else {
+            let Some(set) = sets.get(index as usize) else {
                 return;
             };
-            for shape in 0..game.shapes.len(set) {
-                if let Some(s) = game.shapes.sprite(set, shape, 0) {
-                    grid.insert(&captioned(s, &shape.to_string()), -1);
+            for picture in set.pictures() {
+                if let Some(cell) = captioned(&game, picture) {
+                    grid.insert(&cell, -1);
                 }
             }
         }

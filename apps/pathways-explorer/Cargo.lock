@@ -580,6 +580,14 @@ version = "0.1.0"
 dependencies = [
  "gtk4",
  "pid-data",
+ "pid-view",
+]
+
+[[package]]
+name = "pid-view"
+version = "0.1.0"
+dependencies = [
+ "pid-data",
  "xbr",
 ]
 
