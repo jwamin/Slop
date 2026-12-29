@@ -129,7 +129,9 @@ pub fn load(app: &Path) -> Result<Game> {
     for body in maps.iter().flat_map(|l| &l.bodies) {
         let script = fork.get(*b"scri", 128 + body.code as i16)?;
         let memory = start.flags.get(body.code as usize).copied().unwrap_or(0);
-        talk.insert(body.code, talk::parse(script, memory)?);
+        let mut conversation = talk::parse(script, memory)?;
+        conversation.name = talk::name(body.code);
+        talk.insert(body.code, conversation);
     }
     Ok(Game {
         talk,

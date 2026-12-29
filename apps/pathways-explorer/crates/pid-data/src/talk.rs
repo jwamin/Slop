@@ -26,7 +26,10 @@ pub struct Reply {
 }
 
 pub struct Conversation {
-    pub group: &'static str,
+    /// Which party the speaker came with.
+    pub faction: &'static str,
+    /// What the speaker is called, if they ever say.
+    pub name: Option<&'static str>,
     pub greetings: Vec<Greeting>,
     pub replies: Vec<Reply>,
     /// Answers to words the speaker does not know.
@@ -61,6 +64,30 @@ const SCENES: [Scene; 3] = [
         label: Some("while the doors are locked"),
     },
 ];
+
+/// Names as the speakers give them in their own lines.
+pub fn name(code: u8) -> Option<&'static str> {
+    Some(match code {
+        2 => "Gunther",
+        4 => "Hans",
+        6 => "Claude",
+        7 => "Joachim",
+        8 => "Behrens",
+        11 => "Walter",
+        15 => "Friedrich",
+        16 => "Muller",
+        17 => "Thomas",
+        18 => "John",
+        19 => "Ed",
+        21 => "Sean",
+        23 => "Steven",
+        24 => "Greg",
+        25 => "Pedro",
+        26 => "Juan",
+        27 => "Javier",
+        _ => return None,
+    })
+}
 
 struct Script {
     /// The decoded resource; all offsets are into this.
@@ -223,14 +250,15 @@ fn join(a: Option<&str>, b: Option<String>) -> Option<String> {
 pub fn parse(resource: &[u8], flags: u16) -> Result<Conversation> {
     let s = script(resource)?;
     let head = take(&s.d, 10, 4)?;
-    let group = match head {
+    let faction = match head {
         b"nazi" => "German expedition",
-        b"cubn" => "Spanish-speaking group",
+        b"cubn" => "Javier’s treasure hunters",
         b"dude" => "Your team",
-        _ => "Unknown group",
+        _ => "Unknown faction",
     };
     let mut c = Conversation {
-        group,
+        faction,
+        name: None,
         greetings: Vec::new(),
         replies: Vec::new(),
         otherwise: Vec::new(),

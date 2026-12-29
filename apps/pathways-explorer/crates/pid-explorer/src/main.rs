@@ -1,4 +1,5 @@
 mod pictures;
+mod speakers;
 mod text;
 
 use gtk::{cairo, gio, glib, prelude::*};
@@ -150,21 +151,6 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
         }
     });
 
-    let click = gtk::GestureClick::new();
-    click.connect_pressed({
-        let (view, refresh) = (view.clone(), refresh.clone());
-        move |_, _, px, py| {
-            let mut v = view.get();
-            let (x, y) = (px as usize / v.cell as usize, py as usize / v.cell as usize);
-            if x < SIZE && y < SIZE {
-                v.square = Some((x, y));
-                view.set(v);
-                refresh();
-            }
-        }
-    });
-    area.add_controller(click);
-
     let list = gtk::ListBox::new();
     for (i, level) in game.maps.iter().enumerate() {
         let row = gtk::Label::builder()
@@ -232,8 +218,32 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
     middle.append(&bar);
     middle.append(&map_scroll);
 
+    // Picking a speaker shows where they lie.
+    let speakers = speakers::Speakers::new(game.clone(), {
+        let (view, refresh) = (view.clone(), refresh.clone());
+        let (list, map_scroll) = (list.clone(), map_scroll.clone());
+        move |place| {
+            list.select_row(list.row_at_index(place.level as i32).as_ref());
+            let v = View {
+                square: Some((place.x, place.y)),
+                ..view.get()
+            };
+            view.set(v);
+            refresh();
+            for (adjustment, at) in [
+                (map_scroll.hadjustment(), place.x),
+                (map_scroll.vadjustment(), place.y),
+            ] {
+                let middle = (at as i32 * v.cell + v.cell / 2) as f64;
+                adjustment.set_value(middle - adjustment.page_size() / 2.0);
+            }
+        }
+    });
+
     let tabs = gtk::Notebook::new();
     tabs.append_page(&square_scroll, Some(&gtk::Label::new(Some("Square"))));
+    let speakers_page =
+        tabs.append_page(&speakers.widget, Some(&gtk::Label::new(Some("Speakers"))));
     tabs.append_page(&level_scroll, Some(&gtk::Label::new(Some("Level"))));
     tabs.append_page(&game_scroll, Some(&gtk::Label::new(Some("Game"))));
 
@@ -241,6 +251,38 @@ fn show(window: &gtk::ApplicationWindow, game: Rc<Game>) {
         &pictures::gallery(game.clone()),
         Some(&gtk::Label::new(Some("Pictures"))),
     );
+
+    let click = gtk::GestureClick::new();
+    click.connect_pressed({
+        let (game, view, refresh) = (game.clone(), view.clone(), refresh.clone());
+        let tabs = tabs.clone();
+        move |_, _, px, py| {
+            let mut v = view.get();
+            let (x, y) = (px as usize / v.cell as usize, py as usize / v.cell as usize);
+            if x >= SIZE || y >= SIZE {
+                return;
+            }
+            v.square = Some((x, y));
+            view.set(v);
+            refresh();
+            let body = game.maps[v.level]
+                .bodies
+                .iter()
+                .find(|b| (b.x, b.y) == (x, y));
+            match body {
+                Some(body) => {
+                    speakers.select(body.code);
+                    tabs.set_current_page(Some(speakers_page));
+                }
+                // Leave the other tabs be, but this one would now be stale.
+                None if tabs.current_page() == Some(speakers_page) => {
+                    tabs.set_current_page(Some(0));
+                }
+                None => {}
+            }
+        }
+    });
+    area.add_controller(click);
 
     let side = gtk::ScrolledWindow::builder()
         .child(&list)

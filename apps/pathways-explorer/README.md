@@ -31,6 +31,7 @@ This comes from reading the v2.2 code and scripts, not from playing the game.
 - Monster and weapon numbers are compiled into the executable, so only the analysed build (SHA-256 `d479e895…00be`) is accepted.
 - The map uses the game's own symbols. It shows every square as explored and shows closed doors, which the game hides. Square types 4 and 8, and one kind of marked square, are not identified.
 - 53 item records are in use but not in any floor pile. What holds them is unknown.
+- Speakers are grouped by faction from a tag in each script, and named only where their own lines give a name.
 - Dialogue is listed by keyword. It is found by running each script from a new game, so what you have done elsewhere is not considered beyond light and locked doors. Lines the scripts never reach are listed separately.
 - Monsters are shown in the pose they start in. Angled wall textures are not reconstructed.
 - Pictures and the map are upscaled with xBR, so they are smoother than the original art.

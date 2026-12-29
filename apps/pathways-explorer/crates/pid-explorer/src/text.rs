@@ -1,6 +1,8 @@
-//! Wording of the inspector, level and game pages.
+//! Wording of the inspector, speaker, level and game pages.
+use crate::speakers::Place;
 use pid_data::{
     maps::{Feature, SIZE},
+    talk::Conversation,
     Game,
 };
 use std::{collections::BTreeMap, fmt::Write};
@@ -49,33 +51,73 @@ pub fn square(g: &Game, level: usize, x: usize, y: usize) -> String {
         }
     }
     for body in g.maps[level].bodies.iter().filter(|b| (b.x, b.y) == (x, y)) {
-        let Some(c) = g.talk.get(&body.code) else {
-            continue;
-        };
-        let _ = write!(s, "\n\nSomeone to talk to ({})", c.group);
-        let note = |when: &Option<String>| match when {
-            Some(w) => format!(" ({w})"),
-            None => String::new(),
-        };
-        // Random alternatives for one answer are separated by "or".
-        let quoted = |lines: &[String]| {
-            let lines: Vec<String> = lines.iter().map(|l| format!("“{l}”")).collect();
-            lines.join("\nor ")
-        };
-        for g in &c.greetings {
-            let _ = write!(s, "\n\nGreeting{}\n{}", note(&g.when), quoted(&g.lines));
+        if let Some(c) = g.talk.get(&body.code) {
+            let _ = write!(
+                s,
+                "\n\nSomeone to talk to: {} ({}). See the Speakers tab.",
+                speaker_name(c),
+                c.faction
+            );
         }
-        for r in &c.replies {
-            let words = r.words.join(", ");
-            let _ = write!(s, "\n\n▸ {words}{}\n{}", note(&r.when), quoted(&r.lines));
+    }
+    s
+}
+
+pub fn speaker_name(c: &Conversation) -> &str {
+    c.name.unwrap_or("Unnamed")
+}
+
+/// What is known of each party, from what its members say.
+fn about(faction: &str) -> &'static str {
+    match faction {
+        "German expedition" => {
+            "Sent by a university in Munich to Mexico in 1938, as their leader Muller puts it, \
+             on an archaeological expedition."
         }
-        if !c.otherwise.is_empty() {
-            let _ = write!(s, "\n\n▸ anything else\n{}", quoted(&c.otherwise));
+        "Your team" => "The soldiers you came with, carrying the bomb.",
+        "Javier’s treasure hunters" => {
+            "Six men led by Javier, looking for a sealed vial with maps copied from the Germans \
+             forty years before. The scripts are tagged “cubn”, which suggests Cubans."
         }
-        if !c.unused.is_empty() {
-            let lines = quoted(&c.unused);
-            let _ = write!(s, "\n\nIn the script, but never triggered\n{lines}");
-        }
+        _ => "",
+    }
+}
+
+pub fn speaker(g: &Game, place: Place) -> String {
+    let Some(c) = g.talk.get(&place.code) else {
+        return String::new();
+    };
+    let mut s = format!(
+        "{}\n{}\n{}, square {}, {}\n\n{}",
+        speaker_name(c),
+        c.faction,
+        g.maps[place.level].name,
+        place.x,
+        place.y,
+        about(c.faction)
+    );
+    let note = |when: &Option<String>| match when {
+        Some(w) => format!(" ({w})"),
+        None => String::new(),
+    };
+    // Random alternatives for one answer are separated by "or".
+    let quoted = |lines: &[String]| {
+        let lines: Vec<String> = lines.iter().map(|l| format!("“{l}”")).collect();
+        lines.join("\nor ")
+    };
+    for g in &c.greetings {
+        let _ = write!(s, "\n\nGreeting{}\n{}", note(&g.when), quoted(&g.lines));
+    }
+    for r in &c.replies {
+        let words = r.words.join(", ");
+        let _ = write!(s, "\n\n▸ {words}{}\n{}", note(&r.when), quoted(&r.lines));
+    }
+    if !c.otherwise.is_empty() {
+        let _ = write!(s, "\n\n▸ anything else\n{}", quoted(&c.otherwise));
+    }
+    if !c.unused.is_empty() {
+        let lines = quoted(&c.unused);
+        let _ = write!(s, "\n\nIn the script, but never triggered\n{lines}");
     }
     s
 }

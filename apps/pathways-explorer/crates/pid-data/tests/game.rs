@@ -48,15 +48,21 @@ fn every_body_has_something_to_say() {
     codes.sort();
     assert_eq!(codes, (0..28).collect::<Vec<u8>>());
     assert_eq!(g.talk.len(), 28);
-    let group = |name| g.talk.values().filter(|c| c.group == name).count();
+    let group = |name| g.talk.values().filter(|c| c.faction == name).count();
     assert_eq!(
         (
             group("German expedition"),
             group("Your team"),
-            group("Spanish-speaking group")
+            group("Javier’s treasure hunters")
         ),
         (18, 7, 3)
     );
+    for c in g.talk.values() {
+        if let Some(name) = c.name {
+            let mut lines = c.replies.iter().flat_map(|r| &r.lines);
+            assert!(lines.any(|l| l.contains(name)), "{name} never says so");
+        }
+    }
     let first = &g.talk[&0];
     assert!(first.greetings[0].lines[0].starts_with("WHAT’S HAPPENING?"));
     let reply = |word: &str| {
