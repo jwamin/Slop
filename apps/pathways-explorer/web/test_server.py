@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,25 +49,52 @@ class Export(FakeCargo):
 
 
 class Startup(FakeCargo):
-    def run_main(self):
+    """`main` with a stand-in Flask, so that these run without the real one."""
+
+    def setUp(self):
+        super().setUp()
+        self.version = "3.1.0"
+        for patch in (mock.patch.object(server, "flask", mock.Mock()),
+                      mock.patch.object(server.metadata, "version", lambda _: self.version),
+                      mock.patch.object(server.signal, "signal")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.cargo(f': > "{self.folder}/ran"\nexit 1')
+
+    def run_main(self, port=0):
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
-            status = server.main(["Game.app"])
+            status = server.main(["Game.app", "--port", str(port)])
         return status, errors.getvalue()
+
+    def assert_refused_before_export(self, message, port=0):
+        status, errors = self.run_main(port)
+        self.assertEqual(status, 1)
+        self.assertIn(message, errors)
+        self.assertFalse((self.folder / "ran").exists())
 
     def test_missing_flask_is_explained(self):
         with mock.patch.object(server, "flask", None):
-            status, errors = self.run_main()
-        self.assertEqual(status, 1)
-        self.assertIn("python3-flask", errors)
+            self.assert_refused_before_export("python3-flask")
 
-    @unittest.skipIf(server.flask is None, "Flask is not installed")
+    def test_old_flask_is_refused(self):
+        self.version = "3.0.3"
+        self.assert_refused_before_export("3.1 or later")
+
+    def test_taken_port_is_refused(self):
+        with socket.socket() as taken:
+            taken.bind((server.HOST, 0))
+            taken.listen()
+            self.assert_refused_before_export("--port", taken.getsockname()[1])
+
+    def test_impossible_port_is_refused(self):
+        self.assert_refused_before_export("--port", 70000)
+
     def test_failed_export_exits_non_zero_and_leaves_nothing(self):
-        self.cargo("exit 1")
-        with mock.patch.object(server.signal, "signal"):
-            status, errors = self.run_main()
+        status, errors = self.run_main()
         self.assertEqual(status, 1)
         self.assertIn("Could not export", errors)
+        self.assertTrue((self.folder / "ran").exists())
         self.assertEqual(list((self.folder / "tmp").iterdir()), [])
 
 

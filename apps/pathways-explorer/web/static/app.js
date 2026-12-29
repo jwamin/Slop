@@ -97,17 +97,23 @@ function showSquare() {
 }
 
 // Shows level `n` with the square `at` chosen, fetching the level the first time.
+// False if another level was picked before this one arrived.
 async function go(n, at) {
   const changed = n !== level || !map.firstChild;
   level = n;
   square = at;
   $("levels").selectedIndex = n;
   $("level-text").textContent = index.levels[n].text;
-  if (changed) map.replaceChildren();
+  if (changed) {
+    map.replaceChildren();
+    showSquare(); // the text of the level left behind must not stay
+  }
   if (!levels.has(n)) levels.set(n, await read(`levels/${n}.json`));
-  if (level !== n) return; // another level was picked meanwhile
+  if (level !== n) return false;
   if (!map.firstChild) drawMarks(levels.get(n));
   showSquare();
+  $("error").hidden = true;
+  return true;
 }
 
 // Shows what a speaker says and where they lie.
@@ -116,7 +122,7 @@ async function chooseSpeaker(i) {
   $("speakers").selectedIndex = i;
   $("speaker-text").textContent = row.text;
   $("speaker-text").scrollTop = 0;
-  await go(row.level, [row.x, row.y]);
+  if (!(await go(row.level, [row.x, row.y]))) return;
   const view = $("map-scroll");
   view.scrollLeft = (row.x + 0.5) * cell - view.clientWidth / 2;
   view.scrollTop = (row.y + 0.5) * cell - view.clientHeight / 2;

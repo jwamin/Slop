@@ -9,9 +9,11 @@ removed when the server stops.
 import argparse
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+from importlib import metadata
 from pathlib import Path
 
 try:
@@ -41,6 +43,27 @@ def export(game, out):
         raise Failed(f"Could not export {game}; see the messages above.")
 
 
+def check_flask():
+    if flask is None:
+        raise Failed("Flask is not installed. On Fedora: sudo dnf install python3-flask")
+    # Older releases ignore TRUSTED_HOSTS without saying so.
+    version = metadata.version("flask")
+    if tuple(int(part) for part in version.split(".")[:2]) < (3, 1):
+        raise Failed(f"Flask {version} is too old: 3.1 or later is needed.")
+
+
+def check_port(port):
+    """Fails now rather than after the export if the port cannot be had."""
+    with socket.socket() as probe:
+        # As the server does, so a port it has only just left still counts as free.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((HOST, port))
+        except (OSError, OverflowError) as error:
+            raise Failed(f"Port {port} cannot be used ({error}). "
+                         "Choose another with --port.") from None
+
+
 def create_app(folder):
     """The web app, serving the export in `folder`."""
     app = flask.Flask(__name__)
@@ -68,13 +91,11 @@ def main(argv=None):
     parser.add_argument("game", help="Pathways Into Darkness.app, or the folder holding it")
     parser.add_argument("--port", type=int, default=5000, help="default: %(default)s")
     args = parser.parse_args(argv)
-    if flask is None:
-        print("Flask is not installed. On Fedora: sudo dnf install python3-flask",
-              file=sys.stderr)
-        return 1
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     try:
+        check_flask()
+        check_port(args.port)
         with tempfile.TemporaryDirectory(prefix="pathways-explorer-") as folder:
             export(args.game, folder)
             print(f"Pathways Explorer is at http://{HOST}:{args.port}/  (Ctrl-C stops it)",
