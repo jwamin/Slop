@@ -8,7 +8,6 @@ My AI vibe-coded projects in one repo. Each lives in `apps/<name>/` with its own
 
 | Project | What it is |
 | --- | --- |
-| [agentic-kit](apps/agentic-kit) | Claude Code plugin for role-based, parallel agent workflows with guardrails |
 | [cleaned-my-tv](apps/cleaned-my-tv) | Debloating a Sony Google TV with CleanYourTV: package lists, launcher config, restore backups (identifiers redacted) |
 | [dlam](apps/dlam) | Electron desktop shell for DLAM |
 | [field-remote](apps/field-remote) | SwiftUI BLE MIDI remote for Teenage Engineering field gear |
@@ -71,7 +70,7 @@ Quick start by project type (the project's README has the details and requiremen
 | Stream Deck plugin | marathon-voice-comms | `cd apps/marathon-voice-comms && npm install && npm run build` |
 | Rust | horizon-drive | `cd apps/horizon-drive && cargo run` |
 | Python | vrr-discord-plugin | see its README (needs secrets and a schedule) |
-| Other | agentic-kit (Claude Code plugin), n8n-container, cleaned-my-tv (notes and ADB scripts; needs your own `TV_HOST`) | see each README |
+| Other | n8n-container, cleaned-my-tv (notes and ADB scripts; needs your own `TV_HOST`) | see each README |
 
 ### Save your changes
 
@@ -110,7 +109,7 @@ git add apps/my-new-thing
 git commit -m "Add my-new-thing"
 ```
 
-To bring in an existing repo and keep its history, ask Claude Code to import it into `apps/<name>`. The 13 projects here were imported this way.
+To bring in an existing repo and keep its history, ask Claude Code to import it into `apps/<name>`. The projects here were imported this way.
 
 ### Working with Claude Code
 
