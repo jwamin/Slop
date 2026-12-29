@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  --line: light-dark(#d0d0d0, #444);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font: 14px/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+
+#error { margin: 0; padding: 8px 10px; border-bottom: 2px solid #c01c28; white-space: pre-wrap; }
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(340px, 26%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 4px;
+}
+
+select, button { font: inherit; }
+select[size] { width: 100%; min-width: 0; border: 0; background: Canvas; color: CanvasText; }
+/* As wide as the longest level name. */
+#levels { width: auto; min-width: 230px; border-right: 1px solid var(--line); padding: 4px 8px; }
+
+#middle, aside, .page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px; }
+#bar button { min-width: 2.4em; }
+#map-scroll { flex: 1; overflow: auto; }
+#map { display: block; cursor: pointer; }
+
+/* Dots on small squares; from the zoom the export names, the pictures instead. */
+#map .picture, #map.pictured .dot, #map.no-items .items, #map.no-monsters .monsters { display: none; }
+#map.pictured .picture { display: inline; }
+#map.pictured.no-items .items, #map.pictured.no-monsters .monsters { display: none; }
+#map .chosen { fill: none; stroke: #ff5900; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+
+aside { border-left: 1px solid var(--line); }
+#tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+#tabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 6px 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+#tabs button[aria-selected="true"] { border-bottom-color: #3584e4; font-weight: 600; }
+
+.page { flex: 1; overflow: auto; }
+.text { padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#page_speakers { overflow: hidden; }
+#speakers { height: 260px; min-height: 6em; flex-shrink: 0; resize: vertical; overflow: auto;
+  border-bottom: 1px solid var(--line); }
+#speaker-text { flex: 1; min-height: 0; overflow: auto; }
+
+#sets { margin: 4px; }
+#gallery { flex: 1; min-height: 0; overflow: auto; align-content: flex-start; }
+.pictures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 4px; }
+.pictures:empty { display: none; }
+.pictures figure { margin: 0; text-align: center; max-width: 100%; }
+.pictures img { display: block; margin: 0 auto; max-width: 100%; height: auto; }

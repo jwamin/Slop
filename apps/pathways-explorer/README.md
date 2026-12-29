@@ -13,7 +13,22 @@ The launcher remembers that path, so run it again if you move the game. `./insta
 
 Tests read the same copy, and skip without it:
 
-    PID_APP="/path/to/Pathways Into Darkness.app" cargo test -p pid-data
+    PID_APP="/path/to/Pathways Into Darkness.app" cargo test --workspace
+
+## In a web browser
+
+The same pages, served by Flask 3.1 or later to this computer only. GTK is not needed.
+
+    sudo dnf install python3-flask
+    python3 web/server.py "/path/to/Pathways Into Darkness.app"
+
+Open the address it prints; Ctrl-C stops it. Each start exports your copy into a private temporary folder, which is removed on exit. `--port` changes the port from 5000.
+
+There is no password: other accounts on this computer can read the pages while the server runs.
+
+Its tests use made-up data, so they need no copy of the game:
+
+    python3 -m unittest discover web
 
 ## How conversations work
 

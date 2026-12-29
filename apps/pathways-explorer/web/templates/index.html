@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pathways Explorer</title>
+  <link rel="icon" href="static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/style.css">
+  <script src="static/app.js" defer></script>
+</head>
+<body>
+  <p id="error" role="alert" hidden></p>
+  <main>
+    <select id="levels" size="25" aria-label="Level"></select>
+
+    <section id="middle">
+      <div id="bar">
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <label><input id="monsters" type="checkbox" checked> <span id="monsters-label"></span></label>
+        <label><input id="items" type="checkbox" checked> <span id="items-label"></span></label>
+        <span id="map-note"></span>
+      </div>
+      <div id="map-scroll">
+        <svg id="map" viewBox="0 0 32 32" role="img" aria-label="Level map"></svg>
+      </div>
+    </section>
+
+    <aside>
+      <div id="tabs" role="tablist">
+        <button type="button" role="tab" id="tab_square" aria-controls="page_square"></button>
+        <button type="button" role="tab" id="tab_speakers" aria-controls="page_speakers"></button>
+        <button type="button" role="tab" id="tab_level" aria-controls="page_level"></button>
+        <button type="button" role="tab" id="tab_game" aria-controls="page_game"></button>
+        <button type="button" role="tab" id="tab_pictures" aria-controls="page_pictures"></button>
+      </div>
+      <div class="page" role="tabpanel" id="page_square" aria-labelledby="tab_square" tabindex="0">
+        <div class="pictures" id="square-pictures"></div>
+        <div class="text" id="square-text"></div>
+      </div>
+      <div class="page" role="tabpanel" id="page_speakers" aria-labelledby="tab_speakers" hidden>
+        <select id="speakers" size="12" aria-labelledby="tab_speakers"></select>
+        <div class="text" id="speaker-text" tabindex="0"></div>
+      </div>
+      <div class="page" role="tabpanel" id="page_level" aria-labelledby="tab_level" tabindex="0" hidden>
+        <div class="text" id="level-text"></div>
+      </div>
+      <div class="page" role="tabpanel" id="page_game" aria-labelledby="tab_game" tabindex="0" hidden>
+        <div class="text" id="game-text"></div>
+      </div>
+      <div class="page" role="tabpanel" id="page_pictures" aria-labelledby="tab_pictures" hidden>
+        <select id="sets" aria-label="Picture set"></select>
+        <div class="pictures" id="gallery" tabindex="0"></div>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>
