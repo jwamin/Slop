@@ -22,6 +22,12 @@ The same pages, served by Flask 3.1 or later to this computer only. GTK is not n
     sudo dnf install python3-flask
     python3 web/server.py "/path/to/Pathways Into Darkness.app"
 
+Or, without installing Flask system-wide, use [uv](https://docs.astral.sh/uv/):
+
+    uv venv .venv
+    uv pip install --python .venv/bin/python 'flask>=3.1'
+    .venv/bin/python web/server.py "/path/to/Pathways Into Darkness.app"
+
 Open the address it prints; Ctrl-C stops it. Each start exports your copy into a private temporary folder, which is removed on exit. `--port` changes the port from 5000.
 
 There is no password: other accounts on this computer can read the pages while the server runs.
