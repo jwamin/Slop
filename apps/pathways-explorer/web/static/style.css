@@ -22,14 +22,15 @@ main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 230px minmax(0, 1fr) minmax(340px, 26%);
+  grid-template-columns: auto minmax(0, 1fr) minmax(340px, 26%);
   grid-template-rows: minmax(0, 1fr);
   gap: 4px;
 }
 
 select, button { font: inherit; }
 select[size] { width: 100%; min-width: 0; border: 0; background: Canvas; color: CanvasText; }
-#levels { border-right: 1px solid var(--line); padding: 4px 8px; }
+/* As wide as the longest level name. */
+#levels { width: auto; min-width: 230px; border-right: 1px solid var(--line); padding: 4px 8px; }
 
 #middle, aside, .page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px; }

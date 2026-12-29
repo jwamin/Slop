@@ -13,7 +13,7 @@ The launcher remembers that path, so run it again if you move the game. `./insta
 
 Tests read the same copy, and skip without it:
 
-    PID_APP="/path/to/Pathways Into Darkness.app" cargo test -p pid-data
+    PID_APP="/path/to/Pathways Into Darkness.app" cargo test --workspace
 
 ## In a web browser
 
