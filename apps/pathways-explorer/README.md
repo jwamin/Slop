@@ -15,6 +15,19 @@ Tests read the same copy, and skip without it:
 
     PID_APP="/path/to/Pathways Into Darkness.app" cargo test -p pid-data
 
+## In a web browser
+
+The same pages, served by Flask to this computer only. GTK is not needed.
+
+    sudo dnf install python3-flask
+    python3 web/server.py "/path/to/Pathways Into Darkness.app"
+
+Open the address it prints; Ctrl-C stops it. Each start exports your copy into a private temporary folder, which is removed on exit. `--port` changes the port from 5000.
+
+Its tests use made-up data, so they need no copy of the game:
+
+    python3 -m unittest discover web
+
 ## How conversations work
 
 Each dead speaker is a small program in a `scri` resource, XORed with the byte position to hide the text. It can show a line (sometimes one of several at random), wait for you to type, branch on what it remembers, check whether you carry a light or the doors are locked, and set a memory that is kept in the saved game.
