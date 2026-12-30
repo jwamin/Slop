@@ -74,6 +74,12 @@ impl<'a> Images<'a> {
     }
 }
 
+/// Writes one picture to a file of the caller's choosing.
+pub fn save(sprite: &Sprite, path: &Path) -> pid_data::Result<()> {
+    let png = encode(sprite).map_err(io::Error::other)?;
+    fs::write(path, png).map_err(at(path))
+}
+
 fn encode(sprite: &Sprite) -> Result<Vec<u8>, png::EncodingError> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, sprite.width as u32, sprite.height as u32);

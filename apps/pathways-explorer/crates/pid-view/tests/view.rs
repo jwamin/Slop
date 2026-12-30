@@ -10,6 +10,20 @@ fn game() -> Option<pid_data::Game> {
 }
 
 #[test]
+fn the_icon_is_the_device_on_a_rounded_tile() {
+    let Some(app) = std::env::var_os("PID_APP") else {
+        return;
+    };
+    let game = pid_data::load(app.as_ref()).unwrap();
+    let icon = pid_view::icon::icon(&game).unwrap();
+    assert_eq!((icon.width, icon.height), (256, 256));
+    let pixel = |x: usize, y: usize| &icon.rgba[(y * 256 + x) * 4..][..4];
+    assert_eq!(pixel(0, 0)[3], 0);
+    assert_eq!(pixel(128, 128)[3], 255);
+    assert_ne!(pixel(128, 128), pixel(128, 16), "the picture is missing");
+}
+
+#[test]
 fn speakers_by_faction() {
     let Some(g) = game() else { return };
     let places = speakers::places(&g);

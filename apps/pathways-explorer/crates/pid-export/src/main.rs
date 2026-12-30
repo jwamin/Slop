@@ -20,17 +20,35 @@ use std::{
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let [app, out] = args.as_slice() else {
-        eprintln!("usage: pid-export <Pathways Into Darkness.app> <empty output folder>");
-        return ExitCode::from(2);
+    let result = match args.as_slice() {
+        [flag, app, file] if flag == "--icon" => icon(&PathBuf::from(app), &PathBuf::from(file)),
+        [app, out] => export(&PathBuf::from(app), &PathBuf::from(out)),
+        _ => {
+            eprintln!(
+                "usage: pid-export <Pathways Into Darkness.app> <empty output folder>\n       \
+                 pid-export --icon <Pathways Into Darkness.app> <icon.png>"
+            );
+            return ExitCode::from(2);
+        }
     };
-    match export(&PathBuf::from(app), &PathBuf::from(out)) {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("pid-export: {e}");
             ExitCode::FAILURE
         }
     }
+}
+
+fn icon(app: &Path, file: &Path) -> pid_data::Result<()> {
+    let game = pid_data::load(&pid_view::app_in(app))?;
+    write_icon(&game, file)
+}
+
+fn write_icon(game: &Game, file: &Path) -> pid_data::Result<()> {
+    let icon = pid_view::icon::icon(game)
+        .ok_or_else(|| pid_data::Error::Format("the icon's picture is missing".into()))?;
+    images::save(&icon, file)
 }
 
 fn export(app: &Path, out: &Path) -> pid_data::Result<()> {
@@ -47,6 +65,7 @@ fn export(app: &Path, out: &Path) -> pid_data::Result<()> {
     // Before creating anything, so that a bad path leaves nothing behind.
     let game = pid_data::load(&pid_view::app_in(app))?;
     let mut images = Images::new(&game, out)?;
+    write_icon(&game, &out.join("icon.png"))?;
     let levels = out.join("levels");
     fs::create_dir(&levels).map_err(at(&levels))?;
     for level in 0..game.maps.len() {

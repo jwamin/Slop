@@ -29,21 +29,9 @@ cd "$(dirname "$0")"
 cargo build --release -p pid-explorer
 install -Dm755 "${CARGO_TARGET_DIR:-target}/release/pid-explorer" "$bin"
 
-# The icon is copied from your copy of the game; it is not part of this project.
+# The icon is drawn from your copy of the game; it is not part of this project.
 mkdir -p "$(dirname "$icon")" "$(dirname "$desktop")"
-python3 -I - "$app/Contents/Resources/pidv1.0.icns" "$icon" <<'PY'
-import struct, sys
-data = open(sys.argv[1], "rb").read()
-at = 8
-while at + 8 <= len(data):
-    kind, size = data[at:at + 4], struct.unpack(">I", data[at + 4:at + 8])[0]
-    if kind == b"ic08":  # 256x256 PNG
-        open(sys.argv[2], "wb").write(data[at + 8:at + size])
-        break
-    at += max(size, 8)
-else:
-    sys.exit("no 256x256 icon in the game's icon file")
-PY
+cargo run --release -q -p pid-export -- --icon "$app" "$icon"
 
 cat > "$desktop" <<ENTRY
 [Desktop Entry]

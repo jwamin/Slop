@@ -5,7 +5,7 @@ A read-only GTK4 browser for the levels, monsters, items, dialogue and pictures 
     sudo dnf install gtk4-devel
     cargo run --release -p pid-explorer -- "/path/to/Pathways Into Darkness.app"
 
-To add it to your applications with an icon instead:
+To add it to your applications instead, with the Nuclear Device from your copy as its icon:
 
     ./install.sh "/path/to/Pathways Into Darkness.app"
 

@@ -1,4 +1,5 @@
 //! What the explorers show, and where: everything but the widgets.
+pub mod icon;
 pub mod map;
 pub mod pictures;
 pub mod speakers;

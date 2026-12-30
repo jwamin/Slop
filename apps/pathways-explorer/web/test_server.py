@@ -107,6 +107,7 @@ class Pages(unittest.TestCase):
         (out / "levels").mkdir(parents=True)
         (out / "index.json").write_text('{"game": "made up"}')
         (out / "levels" / "0.json").write_text("{}")
+        (out / "icon.png").write_bytes(b"made up")
         (Path(folder.name) / "secret").write_text("outside")
         self.client = server.create_app(str(out)).test_client()
 
@@ -116,7 +117,7 @@ class Pages(unittest.TestCase):
         return response
 
     def test_serves_the_page_its_files_and_the_export(self):
-        for path in ("/", "/static/app.js", "/static/style.css", "/static/icon.svg",
+        for path in ("/", "/static/app.js", "/static/style.css", "/data/icon.png",
                      "/data/index.json", "/data/levels/0.json"):
             with self.subTest(path):
                 self.assertEqual(self.get(path).status_code, 200)
