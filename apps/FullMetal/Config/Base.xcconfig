@@ -1,0 +1,6 @@
+// Settings shared by every target.
+//
+// Signing: put your team in Config/Local.xcconfig, which git ignores, as a
+// DEVELOPMENT_TEAM setting. Unsigned and ad-hoc builds work without it.
+// Choosing a team in Xcode writes it into the project file instead; do not commit that.
+#include? "Local.xcconfig"
